@@ -25,6 +25,16 @@ public sealed class MyListingsViewModel
     public int LostFoundCount { get; init; }
 }
 
+public sealed class HomeFeedViewModel
+{
+    public string? ErrorMessage { get; init; }
+    public IReadOnlyList<ListingSummaryResponse> Listings { get; init; } = [];
+    public int TotalCount { get; init; }
+    public int SocialCount { get; init; }
+    public int LostCount { get; init; }
+    public int FoundCount { get; init; }
+}
+
 public class ListingFormViewModel : IValidatableObject
 {
     private static readonly HashSet<string> AllowedTypes = new(StringComparer.Ordinal)

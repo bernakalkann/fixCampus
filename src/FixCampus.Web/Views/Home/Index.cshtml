@@ -1,3 +1,4 @@
+@model FixCampus.Web.Models.HomeFeedViewModel
 @{
     ViewData["Title"] = "Ana Sayfa - Kampüs İlan Akışı";
 }
@@ -10,9 +11,9 @@
             <div class="col-lg-8">
                 <div class="d-flex align-items-center gap-2 mb-2">
                     <span class="badge bg-dark px-3 py-1 rounded-pill">fixCampus</span>
-                    <span class="text-muted small">&bull; Üniversite Öğrenci Dayanışma & Sosyal Portalı</span>
+                    <span class="text-muted small">&bull; Üniversite Öğrenci Dayanışma &amp; Sosyal Portalı</span>
                 </div>
-                <h1 class="display-6 fw-bold text-dark mb-0">Kampüs İlan & Sosyal Akış</h1>
+                <h1 class="display-6 fw-bold text-dark mb-0">Kampüs İlan &amp; Sosyal Akış</h1>
             </div>
             <div class="col-lg-4 text-lg-end">
                 <div class="d-flex flex-wrap gap-2 justify-content-lg-end">
@@ -43,16 +44,16 @@
     <div class="d-flex flex-wrap gap-2 mb-4 align-items-center justify-content-between">
         <div class="btn-group btn-group-sm" role="group">
             <button type="button" class="btn btn-dark active px-3 py-2 rounded-start-3" onclick="filterFeed('all', this)">
-                Tüm Akış (5)
+                Tüm Akış (@Model.Listings.Count)
             </button>
             <button type="button" class="btn btn-outline-dark px-3 py-2" onclick="filterFeed('radar', this)">
-                <i class="bi bi-people me-1"></i> Sosyal Radar (2)
+                <i class="bi bi-people me-1"></i> Sosyal Radar (@Model.SocialCount)
             </button>
             <button type="button" class="btn btn-outline-dark px-3 py-2" onclick="filterFeed('lost', this)">
-                <i class="bi bi-search me-1"></i> Kayıp Eşyalar (2)
+                <i class="bi bi-search me-1"></i> Kayıp Eşyalar (@Model.LostCount)
             </button>
             <button type="button" class="btn btn-outline-dark px-3 py-2 rounded-end-3" onclick="filterFeed('found', this)">
-                <i class="bi bi-check2-circle me-1"></i> Bulunanlar (1)
+                <i class="bi bi-check2-circle me-1"></i> Bulunanlar (@Model.FoundCount)
             </button>
         </div>
 
@@ -64,168 +65,173 @@
 
     <!-- Ana 2 Kolonlu Düzen -->
     <div class="row g-4">
-        
-        <!-- Sol Kolon (8 Kolon): İlan Akışı (Feed / Stream) -->
+
+        <!-- Sol Kolon (8 Kolon): Canlı İlan Akışı (Feed / Stream) -->
         <div class="col-lg-8">
-            <div class="d-flex flex-column gap-3" id="feedContainer">
-
-                <!-- İlan 1: Sosyal Radar -->
-                <div class="card border rounded-4 shadow-sm bg-white p-4 feed-card" data-category="radar">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-dark rounded-pill px-3 py-1">Sosyal Radar</span>
-                            <span class="text-muted small"><i class="bi bi-clock me-1"></i> Bugün 16:30</span>
-                        </div>
-                        <span class="badge bg-light text-muted border" style="font-size: 0.75rem;">
-                            <i class="bi bi-geo-alt me-1"></i> Kütüphane 2. Kat
-                        </span>
-                    </div>
-
-                    <h5 class="fw-bold text-dark mb-1">
-                        BLM4581 Ağ Tabanlı Teknolojiler Soru Çözüm Grubu
-                    </h5>
-                    <p class="text-muted small mb-3">
-                        Vize sınavı öncesi çıkmış soruları ve haftalık laboratuvar konularını birlikte çalışmak isteyen arkadaşlar gelebilir. 2. kat grup çalışma odasındayız.
-                    </p>
-
-                    <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top mt-auto gap-2">
-                        <div class="d-flex align-items-center gap-2 small text-muted">
-                            <i class="bi bi-person-check-fill text-success"></i>
-                            <span class="fw-semibold text-dark">4 Öğrenci Geliyor</span>
-                            <span class="text-secondary">&bull; Başlatan: Ahmet K. (Bilgisayar Müh.)</span>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3" onclick="toggleJoin(this)">
-                            <i class="bi bi-plus-lg me-1"></i> Geliyorum
-                        </button>
-                    </div>
-                </div>
-
-                <!-- İlan 2: Kayıp Eşya -->
-                <div class="card border rounded-4 shadow-sm bg-white p-4 feed-card" data-category="lost">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-light text-danger border rounded-pill px-3 py-1">Kayıp Eşya</span>
-                            <span class="text-muted small"><i class="bi bi-clock me-1"></i> Bugün 13:15</span>
-                        </div>
-                        <span class="badge bg-light text-muted border" style="font-size: 0.75rem;">
-                            <i class="bi bi-geo-alt me-1"></i> Yemekhane C Blok Çıkışı
-                        </span>
-                    </div>
-
-                    <h5 class="fw-bold text-dark mb-1">
-                        Mavi Çelik Su Matarası (Mühendislik Çıkartmalı)
-                    </h5>
-                    <p class="text-muted small mb-3">
-                        Öğle yemeği sonrasında C blok yemekhane tepsisi bırakma alanında unutulmuştur. Üzerinde yazılım topluluğu çıkartması bulunmaktadır. Görenlerin bildirmesi rica olunur.
-                    </p>
-
-                    <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top mt-auto gap-2">
-                        <div class="d-flex align-items-center gap-2 small text-muted">
-                            <i class="bi bi-person-circle"></i>
-                            <span>İlan Sahibi: Zeynep T.</span>
-                        </div>
-                        <a asp-controller="Home" asp-action="LostFound" class="btn btn-sm btn-dark rounded-pill px-3">
-                            <i class="bi bi-chat-dots me-1"></i> İletişime Geç
+            @if (Model.ErrorMessage is not null)
+            {
+                <div class="card border rounded-4 shadow-sm bg-white p-5 text-center">
+                    <div class="text-danger mb-3"><i class="bi bi-exclamation-triangle fs-1"></i></div>
+                    <h5 class="fw-bold text-dark">İlan Akışı Yüklenemedi</h5>
+                    <p class="text-muted small mb-3">@Model.ErrorMessage</p>
+                    <div>
+                        <a asp-controller="Home" asp-action="Index" class="btn btn-dark btn-sm px-4 rounded-pill">
+                            <i class="bi bi-arrow-clockwise me-1"></i> Tekrar Dene
                         </a>
                     </div>
                 </div>
-
-                <!-- İlan 3: Buluntu Eşya -->
-                <div class="card border rounded-4 shadow-sm bg-white p-4 feed-card" data-category="found">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-light text-success border rounded-pill px-3 py-1">Bulundu</span>
-                            <span class="text-muted small"><i class="bi bi-clock me-1"></i> Dün 17:00</span>
-                        </div>
-                        <span class="badge bg-light text-muted border" style="font-size: 0.75rem;">
-                            <i class="bi bi-geo-alt me-1"></i> Merkezi Derslik C-102
-                        </span>
-                    </div>
-
-                    <h5 class="fw-bold text-dark mb-1">
-                        SanDisk 64GB Siyah USB Bellek
-                    </h5>
-                    <p class="text-muted small mb-3">
-                        Derslik projeksiyon masasının üzerinde unutulmuş olarak bulunmuştur. İçinde ders slaytları var, sahibi kampüs güvenlik danışma biriminden teslim alabilir.
-                    </p>
-
-                    <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top mt-auto gap-2">
-                        <div class="d-flex align-items-center gap-2 small text-muted">
-                            <span class="badge bg-success-subtle text-success border">Güvenlikte Bekliyor</span>
-                        </div>
-                        <a asp-controller="Home" asp-action="LostFound" class="btn btn-sm btn-outline-dark rounded-pill px-3">
-                            Teslim Bilgisi
+            }
+            else if (!Model.Listings.Any())
+            {
+                <div class="card border rounded-4 shadow-sm bg-white p-5 text-center">
+                    <div class="text-muted mb-3"><i class="bi bi-megaphone fs-1"></i></div>
+                    <h5 class="fw-bold text-dark">Henüz Aktif Kampüs İlanı Yok</h5>
+                    <p class="text-muted small mb-3">İlk sosyal buluşmayı veya kayıp/buluntu duyurusunu hemen siz oluşturun.</p>
+                    <div>
+                        <a asp-controller="Ilanlar" asp-action="Yeni" class="btn btn-dark btn-sm px-4 rounded-pill">
+                            <i class="bi bi-plus-circle me-1"></i> Yeni İlan Oluştur
                         </a>
                     </div>
                 </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3" id="feedContainer">
+                    @foreach (var item in Model.Listings)
+                    {
+                        var feedCategory = item.Tur switch
+                        {
+                            "Sosyal" => "radar",
+                            "Kayip" => "lost",
+                            "Buluntu" => "found",
+                            _ => "other"
+                        };
 
-                <!-- İlan 4: Sosyal Radar -->
-                <div class="card border rounded-4 shadow-sm bg-white p-4 feed-card" data-category="radar">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-dark rounded-pill px-3 py-1">Sosyal Radar</span>
-                            <span class="text-muted small"><i class="bi bi-clock me-1"></i> Yarın 19:00</span>
+                        <div class="card border rounded-4 shadow-sm bg-white p-4 feed-card" data-category="@feedCategory">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="badge @(item.Tur switch {
+                                        "Sosyal" => "bg-dark text-white",
+                                        "Kayip" => "bg-light text-danger border border-danger-subtle",
+                                        "Buluntu" => "bg-light text-success border border-success-subtle",
+                                        _ => "bg-light text-dark border"
+                                    }) rounded-pill px-3 py-1">
+                                        @(item.Tur switch {
+                                            "Sosyal" => "Sosyal Radar",
+                                            "Kayip" => "Kayıp Eşya",
+                                            "Buluntu" => "Buluntu Eşya",
+                                            _ => item.Tur
+                                        })
+                                    </span>
+                                    <span class="badge bg-light text-secondary border rounded-pill px-2 py-1" style="font-size: 0.75rem;">
+                                        @item.KategoriAd
+                                    </span>
+                                    @if (item.Tur == "Sosyal" && item.BulusmaTarihi.HasValue)
+                                    {
+                                        <span class="text-primary small fw-medium">
+                                            <i class="bi bi-clock me-1"></i>Buluşma: @item.BulusmaTarihi.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">
+                                            <i class="bi bi-clock me-1"></i>@item.OlusturulmaTarihi.ToLocalTime().ToString("dd MMM yyyy HH:mm")
+                                        </span>
+                                    }
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-light text-muted border" style="font-size: 0.75rem;">
+                                        <i class="bi bi-geo-alt me-1 text-danger"></i>@item.Yer
+                                    </span>
+                                    @if (item.HaritaUrl is string haritaUrl)
+                                    {
+                                        <a href="@haritaUrl" target="_blank" rel="noopener noreferrer" class="small link-primary text-decoration-none">Haritada gör</a>
+                                    }
+                                </div>
+                            </div>
+
+                            <h5 class="fw-bold text-dark mb-1">
+                                <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="text-dark text-decoration-none">
+                                    @item.Baslik
+                                </a>
+                            </h5>
+                            <p class="text-muted small mb-3">@item.Aciklama</p>
+
+                            <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top mt-auto gap-2">
+                                @if (item.Tur == "Sosyal")
+                                {
+                                    <div class="d-flex flex-wrap align-items-center gap-2 small text-muted">
+                                        <i class="bi bi-person-check-fill text-success"></i>
+                                        <span class="fw-semibold text-dark">@item.KatilimciSayisi Öğrenci Geliyor</span>
+                                        <span class="text-secondary">&bull; Başlatan: @item.SahipAd</span>
+                                        @if (item.IsJoined)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">
+                                                <i class="bi bi-check2-circle me-1"></i>Katılıyorsun
+                                            </span>
+                                        }
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (item.IsJoined)
+                                        {
+                                            <form asp-controller="Ilanlar" asp-action="Ayril" asp-route-id="@item.Id" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                                                    <i class="bi bi-x-circle me-1"></i> Katılımı Geri Al
+                                                </button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <form asp-controller="Ilanlar" asp-action="Katil" asp-route-id="@item.Id" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-dark rounded-pill px-3">
+                                                    <i class="bi bi-plus-lg me-1"></i> Geliyorum
+                                                </button>
+                                            </form>
+                                        }
+                                        <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="btn btn-sm btn-outline-dark rounded-pill px-3">
+                                            İncele <i class="bi bi-arrow-right ms-1"></i>
+                                        </a>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="d-flex flex-wrap align-items-center gap-2 small text-muted">
+                                        <i class="bi bi-person-circle"></i>
+                                        <span>İlan Sahibi: @item.SahipAd</span>
+                                        <span class="badge bg-light text-muted border rounded-pill">@item.Durum</span>
+                                    </div>
+                                    <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="btn btn-sm btn-dark rounded-pill px-3">
+                                        İncele <i class="bi bi-arrow-right ms-1"></i>
+                                    </a>
+                                }
+                            </div>
                         </div>
-                        <span class="badge bg-light text-muted border" style="font-size: 0.75rem;">
-                            <i class="bi bi-geo-alt me-1"></i> Kampüs Spor Tesisleri
-                        </span>
-                    </div>
+                    }
 
-                    <h5 class="fw-bold text-dark mb-1">
-                        Halı Saha Dostluk Maçı (2 Kişi Eksik)
-                    </h5>
-                    <p class="text-muted small mb-3">
-                        Mühendislik fakültesi öğrencileri arasında düzenlediğimiz 7'ye 7 halı saha maçımız için 2 oyuncu arkadaş arıyoruz. Seviye tamamen eğlence ve dostluk havasında.
-                    </p>
-
-                    <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top mt-auto gap-2">
-                        <div class="d-flex align-items-center gap-2 small text-muted">
-                            <i class="bi bi-person-check-fill text-success"></i>
-                            <span class="fw-semibold text-dark">10 / 12 Kişi</span>
-                            <span class="text-secondary">&bull; Kalan Yer: 2</span>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3" onclick="toggleJoin(this)">
-                            <i class="bi bi-plus-lg me-1"></i> Geliyorum
-                        </button>
+                    <div id="emptyFilterCard" class="card border rounded-4 shadow-sm bg-white p-5 text-center" style="display: none;">
+                        <div class="text-muted mb-2"><i class="bi bi-filter-circle fs-2"></i></div>
+                        <h6 class="fw-bold text-dark mb-1">Bu Kategoride Aktif İlan Bulunmuyor</h6>
+                        <p class="text-muted small mb-0">Diğer sekmelere geçebilir veya yeni bir ilan oluşturabilirsiniz.</p>
                     </div>
                 </div>
 
-                <!-- İlan 5: Kayıp Eşya -->
-                <div class="card border rounded-4 shadow-sm bg-white p-4 feed-card" data-category="lost">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-light text-danger border rounded-pill px-3 py-1">Kayıp Eşya</span>
-                            <span class="text-muted small"><i class="bi bi-clock me-1"></i> 24 Ekim 2026</span>
-                        </div>
-                        <span class="badge bg-light text-muted border" style="font-size: 0.75rem;">
-                            <i class="bi bi-geo-alt me-1"></i> Öğrenci Kafeteryası
-                        </span>
-                    </div>
-
-                    <h5 class="fw-bold text-dark mb-1">
-                        Siyah Deri Kartlık (Öğrenci Kimliği İçinde)
-                    </h5>
-                    <p class="text-muted small mb-3">
-                        İçerisinde Ankara Üniversitesi öğrenci kimlik kartı ve yemekhane kartı bulunmaktadır. Bulan arkadaşların iletişime geçmesi çok önemlidir.
-                    </p>
-
-                    <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top mt-auto gap-2">
-                        <div class="d-flex align-items-center gap-2 small text-muted">
-                            <i class="bi bi-person-circle"></i>
-                            <span>İlan Sahibi: Berke M.</span>
-                        </div>
-                        <a asp-controller="Home" asp-action="LostFound" class="btn btn-sm btn-dark rounded-pill px-3">
-                            <i class="bi bi-chat-dots me-1"></i> İletişime Geç
-                        </a>
-                    </div>
+                <div class="text-center mt-4">
+                    <a asp-controller="Ilanlar" asp-action="Index" class="btn btn-outline-dark btn-sm rounded-pill px-4">
+                        <i class="bi bi-search me-1"></i> Tüm İlanlar &amp; Detaylı Arama
+                        @if (Model.TotalCount > Model.Listings.Count)
+                        {
+                            <span>(@Model.TotalCount ilan)</span>
+                        }
+                    </a>
                 </div>
-
-            </div>
+            }
         </div>
 
         <!-- Sağ Kolon (4 Kolon): Kampüs Widget'ları & Hızlı İşlemler -->
         <div class="col-lg-4">
-            
+
             <!-- Widget 1: Hızlı İlan Ver -->
             <div class="card border rounded-4 shadow-sm bg-white p-4 mb-4">
                 <h5 class="fw-bold text-dark mb-2">
@@ -244,7 +250,7 @@
                 </div>
             </div>
 
-            <!-- Widget 2: Kampüs İstatistikleri -->
+            <!-- Widget 2: Canlı Kampüs İstatistikleri -->
             <div class="card border rounded-4 shadow-sm bg-white p-4 mb-4">
                 <h6 class="fw-bold text-dark mb-3">
                     <i class="bi bi-bar-chart-line text-dark me-2"></i> Kampüs Özeti
@@ -252,16 +258,24 @@
                 <div class="d-flex flex-column gap-2 small">
                     <div class="d-flex justify-content-between align-items-center p-2 rounded-2 bg-light">
                         <span class="text-secondary">Aktif İlanlar</span>
-                        <strong class="text-dark">48</strong>
+                        <strong class="text-dark">@Model.TotalCount</strong>
                     </div>
                     <div class="d-flex justify-content-between align-items-center p-2 rounded-2 bg-light">
-                        <span class="text-secondary">Bu Hafta Buluşmalar</span>
-                        <strong class="text-dark">19</strong>
+                        <span class="text-secondary">Aktif Buluşmalar</span>
+                        <strong class="text-primary">@Model.SocialCount</strong>
                     </div>
                     <div class="d-flex justify-content-between align-items-center p-2 rounded-2 bg-light">
-                        <span class="text-secondary">Sahibine Ulaşan Eşyalar</span>
-                        <strong class="text-success fw-bold">32</strong>
+                        <span class="text-secondary">Kayıp &amp; Buluntu</span>
+                        <strong class="text-success fw-bold">@(Model.LostCount + Model.FoundCount)</strong>
                     </div>
+                </div>
+                <div class="d-grid gap-2 mt-3 pt-3 border-top">
+                    <a asp-controller="Ilanlar" asp-action="Index" class="btn btn-outline-secondary btn-sm rounded-3">
+                        <i class="bi bi-search me-1"></i> Detaylı Arama Ekranı
+                    </a>
+                    <a asp-controller="Ilanlar" asp-action="Benim" class="btn btn-outline-secondary btn-sm rounded-3">
+                        <i class="bi bi-collection me-1"></i> İlanlarım
+                    </a>
                 </div>
             </div>
 
@@ -274,7 +288,6 @@
 @section Scripts {
     <script>
         function filterFeed(category, btn) {
-            // Buton aktiflik sınıfları
             const buttons = btn.parentElement.querySelectorAll('button');
             buttons.forEach(b => {
                 b.classList.remove('btn-dark', 'active');
@@ -283,26 +296,20 @@
             btn.classList.add('btn-dark', 'active');
             btn.classList.remove('btn-outline-dark');
 
-            // Kartları filtrele
             const cards = document.querySelectorAll('.feed-card');
+            let visibleCount = 0;
             cards.forEach(card => {
                 if (category === 'all' || card.getAttribute('data-category') === category) {
                     card.style.display = 'block';
+                    visibleCount++;
                 } else {
                     card.style.display = 'none';
                 }
             });
-        }
 
-        function toggleJoin(btn) {
-            if (btn.classList.contains('btn-success')) {
-                btn.classList.remove('btn-success');
-                btn.classList.add('btn-outline-dark');
-                btn.innerHTML = '<i class="bi bi-plus-lg me-1"></i> Geliyorum';
-            } else {
-                btn.classList.add('btn-success');
-                btn.classList.remove('btn-outline-dark');
-                btn.innerHTML = '<i class="bi bi-check-lg me-1"></i> Katılıyorsun';
+            const emptyFilterCard = document.getElementById('emptyFilterCard');
+            if (emptyFilterCard) {
+                emptyFilterCard.style.display = visibleCount === 0 ? 'block' : 'none';
             }
         }
     </script>
