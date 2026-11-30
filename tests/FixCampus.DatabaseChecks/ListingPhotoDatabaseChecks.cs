@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using FixCampus.Web.Contracts;
@@ -92,6 +93,9 @@ internal static class ListingPhotoDatabaseChecks
         Require(await read.Get(id, default) is FileContentResult { ContentType: "image/png" } fileResult &&
             fileResult.FileContents.SequenceEqual(Png) && read.Response.Headers["X-Content-Type-Options"] == "nosniff",
             "Fotoğraf okunamadı veya güvenli Content-Type gönderilmedi.");
+        Require(storageTransport.Objects.TryRemove(photo.DosyaYolu, out _) &&
+            await read.Get(id, default) is NotFoundResult, "Supabase NoSuchKey yanıtı API 404 olarak dönmedi.");
+        storageTransport.Objects[photo.DosyaYolu] = Png;
 
         await db.Ilanlar.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Durum, "Gizli"));
         Require(await read.Get(id, default) is NotFoundResult, "Gizli ilanın fotoğrafı görülebiliyor.");
@@ -168,7 +172,11 @@ internal static class ListingPhotoDatabaseChecks
                 const string prefix = "/storage/v1/object/authenticated/ilan-fotograflari/";
                 Require(path.StartsWith(prefix), "Özel fotoğraf public Storage yolundan istenmiş.");
                 return Objects.TryGetValue(path[prefix.Length..], out var image)
-                    ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(image) } : new(HttpStatusCode.NotFound);
+                    ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(image) }
+                    : new(HttpStatusCode.BadRequest)
+                    {
+                        Content = JsonContent.Create(new { statusCode = "404", code = "NoSuchKey", error = "not_found" })
+                    };
             }
 
             Require(request.Method == HttpMethod.Delete && path == "/storage/v1/object/ilan-fotograflari", "Storage silme yolu yanlış.");
