@@ -249,3 +249,28 @@ dotnet run --project tests/FixCampus.LiveChecks -- http://127.0.0.1:5168
 
 [Android canlı test gözlemleri ve geri bildirim düzeltmeleri](docs/hafta-05-android-canli-test.md)
 iki depoda birlikte tutulur. Türkçe karakterlerin klavyeden girilmesi cihazda yeniden kontrol edilmelidir.
+
+## Hafta 6 — İlan fotoğrafı API’si (Zülfikar Durak)
+
+Kayıp ve buluntu ilanlarına JPEG, PNG veya WebP biçiminde **tek fotoğraf**
+eklenebilir. Üst sınır 5 MiB (5.242.880 bayt). İlan sahibi fotoğrafı yükleyip
+silebilir. Oturum açan kullanıcılar görünür ilanların fotoğraflarını okuyabilir.
+
+| İşlem | Uç | Sonuç |
+|---|---|---|
+| Yükleme | `POST /api/ilanlar/{id}/fotograf` | `multipart/form-data`, alan `dosya`. `201` ve `fotografUrl`. |
+| Görüntüleme | `GET /api/ilanlar/{id}/fotograf` | Fotoğraf içeriği. Görünür bir fotoğraf bulunamazsa `404`. |
+| Silme | `DELETE /api/ilanlar/{id}/fotograf` | `204`. |
+
+Swagger’da **Authorize** ile öğrenci Bearer belirteci girilir. İlan yanıtındaki
+`fotografUrl` göreli bir API adresidir ve API üzerinden okunurken aynı Bearer
+başlığı gönderilir. MVC ilan detayı mevcut web oturumuyla resmi açar.
+Mevcut fotoğraf varsa yükleme `409` döner. Değiştirmek için önce eski fotoğrafı kaldırın.
+
+Supabase Storage’da `ilan-fotograflari` adlı **private** bucket oluşturun.
+Bucket boyut sınırını 5 MiB, izinli MIME türlerini `image/jpeg`, `image/png`
+ve `image/webp` olarak ayarlayın. Farklı bir ad için `Supabase:PhotoBucket`
+değerini ayarlayabilirsiniz. `Supabase:Url` yanında sunucu tarafında
+`Supabase:StorageSecretKey` gerekir. Geliştirmede bu değeri .NET User Secrets’a,
+dağıtımda `Supabase__StorageSecretKey` ortam değişkenine ekleyin.
+İlan başına tek fotoğraf için mevcut `IlanFotograflari` tablosu kullanılır.

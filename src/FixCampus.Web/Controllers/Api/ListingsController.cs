@@ -15,7 +15,8 @@ namespace FixCampus.Web.Controllers.Api;
 [ProducesResponseType(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType(StatusCodes.Status403Forbidden)]
 [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
-public sealed class ListingsController(FixCampusDbContext db, TimeProvider? clock = null) : ControllerBase
+public sealed class ListingsController(FixCampusDbContext db, TimeProvider? clock = null,
+    SupabasePhotoStorage? photoStorage = null) : ControllerBase
 {
     [HttpGet]
     [EndpointSummary("Gizli olmayan ilanları filtreli ve sayfalı olarak listeler.")]
@@ -133,11 +134,23 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         if (!TryUserId(out var userId)) return Unauthorized();
-        var listing = await db.Ilanlar.SingleOrDefaultAsync(x => x.Id == id && x.Durum != "Gizli", ct);
+        await using var transaction = db.Database.IsNpgsql() ? await ListingPhotoFiles.BeginWriteAsync(db, id, ct) : null;
+        var listing = await db.Ilanlar.Include(x => x.Fotograflar).SingleOrDefaultAsync(x => x.Id == id && x.Durum != "Gizli", ct);
         if (listing is null) return NotFound(new { message = "İlan bulunamadı." });
         if (listing.SahipId != userId) return Forbid("Supabase");
+        var photo = listing.Fotograflar.SingleOrDefault();
         db.Ilanlar.Remove(listing);
         await db.SaveChangesAsync(ct);
+        try
+        {
+            await ListingPhotoFiles.DeleteIfManagedAsync(photoStorage, photo, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException ||
+                                   ex is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "İlanın fotoğrafı silinemedi. Lütfen tekrar deneyin." });
+        }
+        if (transaction is not null) await transaction.CommitAsync(ct);
         return NoContent();
     }
 
@@ -260,7 +273,9 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
         TryUserId(out var userId);
         return query.Select(x => new ListingResponse(x.Id, x.SahipId, x.KategoriId, x.Kategori.Ad,
             x.Baslik, x.Aciklama, x.Tur, x.Yer, x.BulusmaTarihi, x.Durum, x.OlusturulmaTarihi,
-            x.Katilimlar.Count, x.Katilimlar.Any(k => k.ProfilId == userId)));
+            x.Katilimlar.Count, x.Katilimlar.Any(k => k.ProfilId == userId),
+            (x.Tur == "Kayip" || x.Tur == "Buluntu") &&
+            x.Fotograflar.Any(f => f.DosyaYolu.StartsWith(ListingPhotoFiles.KeyPrefix))));
     }
 }
 
