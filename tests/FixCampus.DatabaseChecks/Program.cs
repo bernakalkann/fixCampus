@@ -338,6 +338,7 @@ var list = (OkObjectResult)await Listings(userId).List(default);
 Require(((List<ListingResponse>)list.Value!).All(x => x.Durum != "Gizli"), "Gizli ilan listede gösterildi.");
 Require(await new CategoriesController(db).List(default) is OkObjectResult, "Kategori listesi alınamadı.");
 Console.WriteLine("PASS: PostgreSQL ilan CRUD, kalıcılık, kategori, sahiplik, UTC, gizlilik ve bağlı kayıt silme.");
+await ListingPhotoDatabaseChecks.RunAsync(db, connection, userId, otherId, saved.KategoriId);
 
 static void Require(bool condition, string message)
 {
