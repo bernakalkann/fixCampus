@@ -220,4 +220,13 @@ dotnet run --project tests/FixCampus.LiveChecks -- http://127.0.0.1:5168
 ```
 
 [Android canlı test gözlemleri ve geri bildirim düzeltmeleri](docs/hafta-05-android-canli-test.md)
+
+## Hafta 6 — Kayıp-buluntu etiketleri ve ilan durumu (Berna Kalkan)
+
+İlan sahibi, **İlanlarım** sayfasından veya ilan detayından aktif Kayıp veya Buluntu ilanını
+**Çözüldü olarak işaretle** işlemiyle kapatabilir. Çözülen ilan listelerde
+görünür kalır ve “Çözüldü” etiketi alır. Flutter aynı işlemi
+`PUT /api/ilanlar/{id}/cozuldu` üzerinden yapar. API, başarıda güncel
+ilanı döndürür ve aynı isteğin tekrarlanmasını destekler. Mevcut
+`Ilan.Durum` alanı ve `Cozuldu` değeri kullanılır.
 iki depoda birlikte tutulur. Türkçe karakterlerin klavyeden girilmesi cihazda yeniden kontrol edilmelidir.

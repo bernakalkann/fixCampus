@@ -120,6 +120,32 @@ public sealed class IlanlarController(
         }
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Cozuldu(Guid id, string? tur, bool detay, CancellationToken ct)
+    {
+        var ownerId = GetCurrentUserId();
+        if (!ownerId.HasValue || ownerId.Value == Guid.Empty) return Challenge();
+
+        try
+        {
+            var result = await listingService.ResolveLostFoundAsync(id, ownerId.Value, ct);
+            if (result.IsNotFound) return NotFound();
+            if (result.IsForbidden) return Forbid();
+            TempData[result.Success ? "ResolveSuccess" : "ResolveError"] =
+                result.Success ? "İlan çözüldü olarak işaretlendi." : result.ErrorMessage;
+        }
+        catch (Exception ex) when (ex is DbException or TimeoutException)
+        {
+            logger.LogError(ex, "İlan durumu kaydedilemedi: {ListingId}", id);
+            TempData["ResolveError"] = "İlan durumu kaydedilemedi. Tekrar deneyin.";
+        }
+
+        return detay
+            ? RedirectToAction(nameof(Detay), new { id })
+            : RedirectToAction(nameof(Benim), new { tur });
+    }
+
     // GET: /Ilanlar/Yeni
     [HttpGet]
     public async Task<IActionResult> Yeni([FromQuery] string? tur = "Sosyal", CancellationToken ct = default)

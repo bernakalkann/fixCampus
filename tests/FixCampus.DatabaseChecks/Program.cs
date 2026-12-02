@@ -268,6 +268,23 @@ saveRequest.BulusmaTarihi = new DateTimeOffset(2030, 1, 1, 12, 0, 0, TimeSpan.Fr
 var socialCreated = (CreatedAtActionResult)await Listings(userId).Create(saveRequest, default);
 var socialSaved = (ListingResponse)socialCreated.Value!;
 db.ChangeTracker.Clear();
+Require(await Listings(otherId).Resolve(saved.Id, default) is ForbidResult,
+    "İlan sahibi dışındaki kullanıcı ilanı çözüldü olarak işaretledi.");
+Require(await Listings(userId).Resolve(socialSaved.Id, default) is ConflictObjectResult &&
+    await Listings(userId).Resolve(missingId, default) is NotFoundObjectResult,
+    "Sosyal veya bulunmayan ilan için çözüldü işlemi kabul edildi.");
+for (var attempt = 0; attempt < 2; attempt++)
+    Require(await Listings(userId).Resolve(saved.Id, default) is OkObjectResult
+        { Value: ListingResponse { Durum: "Cozuldu", Tur: "Kayip" } },
+        "Kayıp ilanı çözülemedi veya tekrarlanan işlem başarısız oldu.");
+Require(await Listings(otherId).Get(saved.Id, default) is OkObjectResult
+    { Value: ListingResponse { Durum: "Cozuldu" } },
+    "Çözülen ilan görünmüyor veya durum kalıcı değil.");
+Require(await Listings(userId).Update(saved.Id, saveRequest, default) is ObjectResult
+    { Value: ValidationProblemDetails { Status: 400 } },
+    "Çözülen kayıp ilanı sosyal ilana dönüştürüldü.");
+Console.WriteLine("PASS: çözüldü durumu, sahiplik, tekrar istek ve tür kısıtı.");
+
 Require((await db.Ilanlar.SingleAsync(x => x.Id == socialSaved.Id)).BulusmaTarihi ==
     saveRequest.BulusmaTarihi.Value.ToUniversalTime(), "Tarih UTC olarak kaydedilmedi.");
 Require(await Listings(otherId).Join(saved.Id, default) is ConflictObjectResult,

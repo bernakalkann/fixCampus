@@ -199,7 +199,9 @@
                                 }
                                 else
                                 {
-                                    <span class="badge bg-light text-muted border">@item.Durum</span>
+                                    <span class="badge @(item.Durum == "Cozuldu" ? "bg-success-subtle text-success" : "bg-light text-muted") border">
+                                        @(item.Durum == "Cozuldu" ? "Çözüldü" : item.Durum)
+                                    </span>
                                 }
                             </span>
                             <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="btn btn-sm btn-outline-dark px-3 rounded-pill">

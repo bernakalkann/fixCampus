@@ -15,6 +15,15 @@
                 </a>
             </div>
 
+            @if (TempData["ResolveSuccess"] is string resolveSuccess)
+            {
+                <div class="alert alert-success" role="status">@resolveSuccess</div>
+            }
+            @if (TempData["ResolveError"] is string resolveError)
+            {
+                <div class="alert alert-danger" role="alert">@resolveError</div>
+            }
+
             <!-- Ana Kart -->
             <div class="card border rounded-4 shadow-sm bg-white p-4 p-md-5 mb-4">
                 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -42,7 +51,7 @@
                         "Cozuldu" => "bg-secondary text-white",
                         _ => "bg-dark text-white"
                     }) px-3 py-2 rounded-pill">
-                        @Model.Durum
+                        @(Model.Durum == "Cozuldu" ? "Çözüldü" : Model.Durum)
                     </span>
                 </div>
 
@@ -116,7 +125,14 @@
                                     @(Model.IsOwner ? "Bu ilanın sahibisiniz." : "Yönetici yetkisi ile görüntülüyorsunuz.")
                                 </span>
                             </div>
-                            <div class="d-flex gap-2">
+                            <div class="d-flex flex-wrap gap-2">
+                                @if (Model.IsOwner && (Model.Tur is "Kayip" or "Buluntu") && Model.Durum == "Aktif")
+                                {
+                                    <form action="@Url.Action("Cozuldu", "Ilanlar", new { id = Model.Id, detay = true })" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-outline-success px-3 rounded-pill">Çözüldü olarak işaretle</button>
+                                    </form>
+                                }
                                 <a asp-action="Duzenle" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-dark px-3 rounded-pill">
                                     <i class="bi bi-pencil me-1"></i> Düzenle
                                 </a>

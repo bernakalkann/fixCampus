@@ -19,6 +19,15 @@
         </div>
     </div>
 
+    @if (TempData["ResolveSuccess"] is string resolveSuccess)
+    {
+        <div class="alert alert-success" role="status">@resolveSuccess</div>
+    }
+    @if (TempData["ResolveError"] is string resolveError)
+    {
+        <div class="alert alert-danger" role="alert">@resolveError</div>
+    }
+
     @if (Model.ErrorMessage is not null)
     {
         <partial name="_ListingLoadError" model="@(new FixCampus.Web.Models.ListingLoadErrorViewModel(Model.ErrorMessage, "Benim", Model.SelectedTur))" />
@@ -175,10 +184,17 @@
                                         "Cozuldu" => "bg-secondary text-white",
                                         _ => "bg-dark text-white"
                                     }) px-2 py-1 rounded-pill small">
-                                        @item.Durum
+                                        @(item.Durum == "Cozuldu" ? "Çözüldü" : item.Durum)
                                     </span>
                                 </td>
                                 <td class="text-end pe-4">
+                                    @if ((item.Tur is "Kayip" or "Buluntu") && item.Durum == "Aktif")
+                                    {
+                                        <form action="@Url.Action("Cozuldu", "Ilanlar", new { id = item.Id, tur = Model.SelectedTur })" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-outline-success">Çözüldü olarak işaretle</button>
+                                        </form>
+                                    }
                                     <div class="btn-group btn-group-sm">
                                         <a asp-action="Detay" asp-route-id="@item.Id" class="btn btn-outline-dark" title="Detay İncele">
                                             <i class="bi bi-eye"></i>
