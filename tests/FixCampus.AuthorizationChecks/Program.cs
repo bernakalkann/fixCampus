@@ -7,11 +7,13 @@ using FixCampus.Web.Authorization;
 using FixCampus.Web.Controllers.Api;
 using FixCampus.Web.Data;
 using FixCampus.Web.OpenApi;
+using FixCampus.Web.Services;
 using FixCampus.Web.Networking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -46,10 +48,12 @@ var roleStore = new TestRoleStore();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerSecurityDocumentTransformer>());
 builder.Services.AddControllers().AddApplicationPart(typeof(AccessController).Assembly);
+builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.AddLocalFlutterCors();
 builder.Services.AddDbContext<FixCampusDbContext>(options => options.UseNpgsql(
     "Host=127.0.0.1;Database=unused;Username=test;Password=test"));
 builder.Services.AddSingleton(new SupabaseAuthClient(new HttpClient(new TestAuthTransport()), builder.Configuration));
+builder.Services.AddHttpClient<SupabasePhotoStorage>();
 // Match the web app: MVC uses cookies; API endpoints must explicitly use Bearer.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options => options.EventsType = typeof(SupabaseCookieEvents))
@@ -141,12 +145,27 @@ try
         ("/api/ilanlar", HttpMethod.Post), (listingPath, HttpMethod.Put), (listingPath, HttpMethod.Delete),
         (listingPath + "/katilim", HttpMethod.Put), (listingPath + "/katilim", HttpMethod.Delete),
         (listingPath + "/katilimcilar", HttpMethod.Get),
+        (listingPath + "/fotograf", HttpMethod.Get), (listingPath + "/fotograf", HttpMethod.Post),
+        (listingPath + "/fotograf", HttpMethod.Delete),
         ("/api/kategoriler", HttpMethod.Get) })
     {
         await Check(path, null, HttpStatusCode.Unauthorized, method: method);
         await Check(path, "invalid", HttpStatusCode.Unauthorized, method: method);
         await Check(path, "missing-profile", HttpStatusCode.Forbidden, method: method);
         await Check(path, null, HttpStatusCode.Unauthorized, cookie: webCookie, method: method);
+    }
+    using (var upload = new HttpRequestMessage(HttpMethod.Post, listingPath + "/fotograf"))
+    {
+        using var form = new MultipartFormDataContent();
+        using var invalidImage = new ByteArrayContent(Encoding.UTF8.GetBytes("Invalid photo body"));
+        invalidImage.Headers.ContentType = new("image/png");
+        form.Add(invalidImage, "dosya", "sample.png");
+        upload.Content = form;
+        upload.Headers.Authorization = new("Bearer", "student");
+        using var response = await http.SendAsync(upload);
+        if (response.StatusCode != HttpStatusCode.UnsupportedMediaType)
+            throw new Exception("Multipart photo upload did not validate the image bytes.");
+        count++;
     }
     foreach (var (origin, allowed) in new[] { ("http://localhost:5173", true),
         ("http://127.0.0.1:49832", true), ("http://[::1]:5173", true),
@@ -272,6 +291,8 @@ try
         ("/api/ilanlar/{id}", "put", "200"), ("/api/ilanlar/{id}", "delete", "204"),
         ("/api/ilanlar/{id}/katilim", "put", "200"), ("/api/ilanlar/{id}/katilim", "delete", "200"),
         ("/api/ilanlar/{id}/katilimcilar", "get", "200"),
+        ("/api/ilanlar/{id}/fotograf", "get", "200"), ("/api/ilanlar/{id}/fotograf", "post", "201"),
+        ("/api/ilanlar/{id}/fotograf", "delete", "204"),
         ("/api/kategoriler", "get", "200") })
     {
         var operation = paths.GetProperty(path).GetProperty(method);
@@ -280,6 +301,10 @@ try
             throw new Exception("Listing/category operation missing response or Bearer documentation.");
         count++;
     }
+    var photoUpload = paths.GetProperty("/api/ilanlar/{id}/fotograf").GetProperty("post");
+    if (!photoUpload.GetProperty("requestBody").GetProperty("content").TryGetProperty("multipart/form-data", out _))
+        throw new Exception("Photo upload is missing the Swagger multipart form.");
+    count++;
     foreach (var (path, method) in new[] { ("/api/yetki/ogrenci", "get"), ("/api/yetki/yonetici", "get"), ("/api/profil", "get"), ("/api/profil", "put"), ("/api/auth/cikis", "post") })
     {
         if (!paths.GetProperty(path).GetProperty(method).GetProperty("security")[0].TryGetProperty("Bearer", out _))

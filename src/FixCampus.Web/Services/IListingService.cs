@@ -31,7 +31,8 @@ public sealed class ListingService(
     FixCampusDbContext db,
     IListingValidator validator,
     ILogger<ListingService> logger,
-    TimeProvider? clock = null) : IListingService
+    TimeProvider? clock = null,
+    SupabasePhotoStorage? photoStorage = null) : IListingService
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -85,7 +86,7 @@ public sealed class ListingService(
             ))
             .ToListAsync(ct);
 
-        return new PagedListingsResponse(items, totalCount, sayfa, sayfaBoyutu, totalPages);
+        return new PagedListingsResponse(items.Select(WithPhotoUrl).ToList(), totalCount, sayfa, sayfaBoyutu, totalPages);
     }
 
     public async Task<ListingDetailResponse?> GetListingByIdAsync(
@@ -124,7 +125,8 @@ public sealed class ListingService(
             ilan.Durum,
             ilan.OlusturulmaTarihi,
             ilan.Katilimlar.Count,
-            ilan.Fotograflar.OrderBy(f => f.YuklemeTarihi).Select(f => f.DosyaYolu).ToList(),
+            ilan.Fotograflar.OrderBy(f => f.YuklemeTarihi)
+                .Select(f => ListingPhotoFiles.WebUrl(ilan.Id, ilan.Tur, f.DosyaYolu)).OfType<string>().ToList(),
             IsOwner: isOwner,
             CanManage: isOwner
         );
@@ -146,7 +148,7 @@ public sealed class ListingService(
             query = query.Where(i => i.Tur == normalizedTur);
         }
 
-        return await query
+        var items = await query
             .OrderByDescending(i => i.OlusturulmaTarihi)
             .ThenByDescending(i => i.Id)
             .Select(i => new ListingSummaryResponse(
@@ -166,7 +168,11 @@ public sealed class ListingService(
                 i.Fotograflar.OrderBy(f => f.YuklemeTarihi).Select(f => f.DosyaYolu).FirstOrDefault()
             ))
             .ToListAsync(ct);
+        return items.Select(WithPhotoUrl).ToList();
     }
+
+    private static ListingSummaryResponse WithPhotoUrl(ListingSummaryResponse item) =>
+        item with { IlkFotografUrl = ListingPhotoFiles.WebUrl(item.Id, item.Tur, item.IlkFotografUrl) };
 
     public async Task<ListingOperationResult> CreateListingAsync(
         CreateListingRequest request,
@@ -309,7 +315,9 @@ public sealed class ListingService(
     {
         try
         {
+            await using var transaction = db.Database.IsNpgsql() ? await ListingPhotoFiles.BeginWriteAsync(db, id, ct) : null;
             var ilan = await db.Ilanlar
+                .Include(i => i.Fotograflar)
                 .Where(i => i.Id == id && i.Durum != "Gizli")
                 .FirstOrDefaultAsync(ct);
 
@@ -326,14 +334,18 @@ public sealed class ListingService(
                     IsForbidden: true);
             }
 
+            var photo = ilan.Fotograflar.SingleOrDefault();
             db.Ilanlar.Remove(ilan);
             await db.SaveChangesAsync(ct);
+            await ListingPhotoFiles.DeleteIfManagedAsync(photoStorage, photo, ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
             return new ListingOperationResult(true);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException or HttpRequestException ||
+                                   ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            logger.LogError(ex, "İlan silinirken veritabanı hatası oluştu: {ListingId}", id);
-            return new ListingOperationResult(false, "İlan veritabanından silinemedi. Lütfen tekrar deneyin.");
+            logger.LogError(ex, "İlan silinemedi: {ListingId}", id);
+            return new ListingOperationResult(false, "İlan silinemedi. Lütfen tekrar deneyin.");
         }
     }
 

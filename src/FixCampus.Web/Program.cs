@@ -3,6 +3,7 @@ using FixCampus.Web.Authorization;
 using FixCampus.Web.Data;
 using FixCampus.Web.OpenApi;
 using FixCampus.Web.Networking;
+using FixCampus.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,12 @@ builder.Services.AddControllersWithViews();
 builder.AddLocalFlutterCors();
 builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerSecurityDocumentTransformer>());
 builder.Services.AddHttpClient<SupabaseAuthClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient<SupabasePhotoStorage>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = ListingPhotoFiles.MaxBytes;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
 // Hibrit Kimlik Doğrulama: Web Arayüzü için Çerez (Cookie), REST API için Supabase Bearer Şeması
 builder.Services.AddAuthentication(options =>
