@@ -46,13 +46,13 @@
                                 </a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Ilanlar" && (Context.Request.Query["tur"] == "Kayip" || Context.Request.Query["tur"] == "Buluntu") ? "active" : "")" 
-                                   asp-area="" asp-controller="Ilanlar" asp-action="Index" asp-route-tur="Kayip">
-                                    Kayıp & Buluntu
+                                <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Ilanlar" && (Context.Request.Query["kayipBuluntu"] == "true" || Context.Request.Query["tur"] == "Kayip" || Context.Request.Query["tur"] == "Buluntu") ? "active" : "")" 
+                                   asp-area="" asp-controller="Ilanlar" asp-action="Index" asp-route-kayipBuluntu="true">
+                                    Kayıp &amp; Buluntu
                                 </a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Ilanlar" && string.IsNullOrEmpty(Context.Request.Query["tur"]) ? "active" : "")" 
+                                <a class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Ilanlar" && string.IsNullOrEmpty(Context.Request.Query["tur"]) && Context.Request.Query["kayipBuluntu"] != "true" ? "active" : "")" 
                                    asp-area="" asp-controller="Ilanlar" asp-action="Index">
                                     Tüm İlanlar
                                 </a>

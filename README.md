@@ -274,3 +274,15 @@ değerini ayarlayabilirsiniz. `Supabase:Url` yanında sunucu tarafında
 `Supabase:StorageSecretKey` gerekir. Geliştirmede bu değeri .NET User Secrets’a,
 dağıtımda `Supabase__StorageSecretKey` ortam değişkenine ekleyin.
 İlan başına tek fotoğraf için mevcut `IlanFotograflari` tablosu kullanılır.
+
+### Hafta 6 — Web İlan Formu, Kayıp-Buluntu Etiketleri ve Çözüldü Akışı (Berke Mahmut Acar)
+
+- **Fotoğraflı İlan Oluşturma & Düzenleme (`/Ilanlar/Yeni` ve `/Ilanlar/Duzenle/{id}`):**
+  - `Kayip` ve `Buluntu` türlerinde `multipart/form-data` üzerinden isteğe bağlı **tek fotoğraf** seçimi (JPEG, PNG, WebP ve en fazla 5 MB; hem istemci önizleme/doğrulama hem sunucu magic-byte doğrulaması).
+  - Düzenleme ekranında mevcut fotoğrafı görüntüleme, yeni fotoğrafla değiştirme veya **Fotoğrafı Kaldır** seçeneği; detay ekranından tek tıkla fotoğraf kaldırma (`POST /Ilanlar/FotografSil/{id}`).
+  - Fotoğraflar `GET /Ilanlar/{id}/Fotograf` ucu üzerinden yalnızca oturum açmış web kullanıcılarına güvenli biçimde sunulur.
+- **Kayıp-Buluntu Etiketleri & Çözüldü Durumu:**
+  - İlan kartlarında ve detay sayfasında net **Kayıp Eşya (Aranıyor)**, **Buluntu Eşya (Sahibini Bekliyor)** ve **Çözüldü** durum rozetleri.
+  - İlan sahibinin kayıp/buluntu ilanını detay veya İlanlarım sayfasından tek tıkla **Çözüldü Olarak İşaretle / Yeniden Aktif Et** (`POST /Ilanlar/DurumGuncelle/{id}`) aksiyonu.
+  - `/Ilanlar` üzerinde birleşik **Kayıp & Buluntu** (`kayipBuluntu=true`) ve **Durum (`Aktif` / `Cozuldu`)** filtreleri.
+- Ayrıntılı belge: [Hafta 6 — Kayıp-Buluntu Etiketleri, Çözüldü Durumu ve Tek Fotoğraf](docs/hafta-06-kayip-buluntu-fotograf.md).

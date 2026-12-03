@@ -38,7 +38,8 @@ public class HomeController : Controller
                 TotalCount = paged.TotalCount,
                 SocialCount = items.Count(x => x.Tur == "Sosyal"),
                 LostCount = items.Count(x => x.Tur == "Kayip"),
-                FoundCount = items.Count(x => x.Tur == "Buluntu")
+                FoundCount = items.Count(x => x.Tur == "Buluntu"),
+                SolvedCount = items.Count(x => x.Durum == "Cozuldu")
             };
 
             return View(vm);

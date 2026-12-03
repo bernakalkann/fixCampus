@@ -20,12 +20,20 @@ public interface IListingService
     Task<PagedListingsResponse> GetListingsAsync(string? tur, Guid? kategoriId, string? arama, int sayfa, int sayfaBoyutu, CancellationToken ct = default);
     Task<PagedListingsResponse> GetListingsAsync(string? tur, Guid? kategoriId, string? arama, int sayfa, int sayfaBoyutu, Guid? currentUserId, CancellationToken ct = default)
         => GetListingsAsync(tur, kategoriId, arama, sayfa, sayfaBoyutu, ct);
+    Task<PagedListingsResponse> GetListingsAsync(string? tur, Guid? kategoriId, string? arama, int sayfa, int sayfaBoyutu, Guid? currentUserId, bool lostFoundOnly, string? durum, CancellationToken ct = default)
+        => GetListingsAsync(tur, kategoriId, arama, sayfa, sayfaBoyutu, currentUserId, ct);
     Task<ListingDetailResponse?> GetListingByIdAsync(Guid id, Guid? currentUserId, bool isAdmin, CancellationToken ct = default);
     Task<IReadOnlyList<ListingSummaryResponse>> GetUserListingsAsync(Guid userId, string? tur = null, CancellationToken ct = default);
     Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(string? tur = null, CancellationToken ct = default);
     Task<ListingOperationResult> CreateListingAsync(CreateListingRequest request, Guid userId, string userDisplayName, string userEmail, CancellationToken ct = default);
     Task<ListingOperationResult> UpdateListingAsync(Guid id, UpdateListingRequest request, Guid currentUserId, bool isAdmin, CancellationToken ct = default);
     Task<ListingOperationResult> DeleteListingAsync(Guid id, Guid currentUserId, bool isAdmin, CancellationToken ct = default);
+    Task<ListingOperationResult> UpdateListingStatusAsync(Guid id, string yeniDurum, Guid currentUserId, CancellationToken ct = default)
+        => throw new NotSupportedException(nameof(UpdateListingStatusAsync));
+    Task<ListingOperationResult> SaveListingPhotoAsync(Guid listingId, IFormFile file, Guid currentUserId, bool replaceExisting = false, CancellationToken ct = default)
+        => throw new NotSupportedException(nameof(SaveListingPhotoAsync));
+    Task<ListingOperationResult> DeleteListingPhotoAsync(Guid listingId, Guid currentUserId, CancellationToken ct = default)
+        => throw new NotSupportedException(nameof(DeleteListingPhotoAsync));
     Task<ParticipationOperationResult> JoinListingAsync(Guid listingId, Guid userId, string userDisplayName = "Kampüs Öğrencisi", string userEmail = "ogrenci@ankara.edu.tr", CancellationToken ct = default);
     Task<ParticipationOperationResult> LeaveListingAsync(Guid listingId, Guid userId, CancellationToken ct = default);
 }
@@ -63,7 +71,17 @@ public sealed class ListingService(
         int sayfa,
         int sayfaBoyutu,
         CancellationToken ct = default) =>
-        GetListingsAsync(tur, kategoriId, arama, sayfa, sayfaBoyutu, currentUserId: null, ct);
+        GetListingsAsync(tur, kategoriId, arama, sayfa, sayfaBoyutu, currentUserId: null, lostFoundOnly: false, durum: null, ct);
+
+    public Task<PagedListingsResponse> GetListingsAsync(
+        string? tur,
+        Guid? kategoriId,
+        string? arama,
+        int sayfa,
+        int sayfaBoyutu,
+        Guid? currentUserId,
+        CancellationToken ct = default) =>
+        GetListingsAsync(tur, kategoriId, arama, sayfa, sayfaBoyutu, currentUserId, lostFoundOnly: false, durum: null, ct);
 
     public async Task<PagedListingsResponse> GetListingsAsync(
         string? tur,
@@ -72,10 +90,28 @@ public sealed class ListingService(
         int sayfa,
         int sayfaBoyutu,
         Guid? currentUserId,
+        bool lostFoundOnly,
+        string? durum,
         CancellationToken ct = default)
     {
         (sayfa, sayfaBoyutu) = ListingQueries.Normalize(sayfa, sayfaBoyutu);
-        var query = ListingQueries.Filter(db.Ilanlar.AsNoTracking(), db.Database.IsNpgsql(), tur, kategoriId, arama, visibleAtUtc: _clock.GetUtcNow());
+        var query = ListingQueries.Filter(
+            db.Ilanlar.AsNoTracking(),
+            db.Database.IsNpgsql(),
+            tur,
+            kategoriId,
+            arama,
+            lostFoundOnly: lostFoundOnly,
+            visibleAtUtc: _clock.GetUtcNow());
+
+        if (!string.IsNullOrWhiteSpace(durum))
+        {
+            var normalizedDurum = durum.Trim();
+            if (normalizedDurum is "Aktif" or "Cozuldu")
+            {
+                query = query.Where(i => i.Durum == normalizedDurum);
+            }
+        }
 
         var totalCount = await query.CountAsync(ct);
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)sayfaBoyutu));
@@ -354,6 +390,243 @@ public sealed class ListingService(
         {
             logger.LogError(ex, "İlan silinemedi: {ListingId}", id);
             return new ListingOperationResult(false, "İlan silinemedi. Lütfen tekrar deneyin.");
+        }
+    }
+
+    public async Task<ListingOperationResult> UpdateListingStatusAsync(
+        Guid id,
+        string yeniDurum,
+        Guid currentUserId,
+        CancellationToken ct = default)
+    {
+        var normalizedDurum = yeniDurum?.Trim() switch
+        {
+            var d when string.Equals(d, "Aktif", StringComparison.OrdinalIgnoreCase) => "Aktif",
+            var d when string.Equals(d, "Cozuldu", StringComparison.OrdinalIgnoreCase) => "Cozuldu",
+            _ => null
+        };
+
+        if (normalizedDurum is null)
+        {
+            return new ListingOperationResult(false, "Geçersiz ilan durumu. Yalnızca 'Aktif' veya 'Çözüldü' seçilebilir.");
+        }
+
+        try
+        {
+            var ilan = await db.Ilanlar
+                .Where(i => i.Id == id && i.Durum != "Gizli")
+                .FirstOrDefaultAsync(ct);
+
+            if (ilan is null)
+            {
+                return new ListingOperationResult(false, "İlan bulunamadı.", IsNotFound: true);
+            }
+
+            if (ilan.SahipId != currentUserId)
+            {
+                return new ListingOperationResult(
+                    false,
+                    "Bu ilanın durumunu yalnızca ilan sahibi güncelleyebilir (403 Forbidden).",
+                    IsForbidden: true);
+            }
+
+            if (ilan.Tur is not ("Kayip" or "Buluntu"))
+            {
+                return new ListingOperationResult(false, "Çözüldü durumu yalnızca kayıp ve buluntu ilanları için kullanılabilir.");
+            }
+
+            if (ilan.Durum != normalizedDurum)
+            {
+                ilan.Durum = normalizedDurum;
+                await db.SaveChangesAsync(ct);
+            }
+
+            return new ListingOperationResult(true, ListingId: ilan.Id);
+        }
+        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        {
+            logger.LogError(ex, "İlan durumu güncellenemedi: {ListingId}", id);
+            return new ListingOperationResult(false, "İlan durumu güncellenemedi. Lütfen tekrar deneyin.");
+        }
+    }
+
+    public async Task<ListingOperationResult> SaveListingPhotoAsync(
+        Guid listingId,
+        IFormFile file,
+        Guid currentUserId,
+        bool replaceExisting = false,
+        CancellationToken ct = default)
+    {
+        if (file is null || file.Length <= 0)
+        {
+            return new ListingOperationResult(false, "Tek bir fotoğraf dosyası seçin.");
+        }
+
+        if (file.Length > ListingPhotoFiles.MaxBytes)
+        {
+            return new ListingOperationResult(false, "Fotoğraf boyutu en fazla 5 MB olabilir.");
+        }
+
+        await using var stream = file.OpenReadStream();
+        var extension = await ListingPhotoFiles.ReadExtensionAsync(stream, file.FileName, file.ContentType, ct);
+        if (extension is null)
+        {
+            return new ListingOperationResult(false, "Geçerli bir JPEG, PNG veya WebP fotoğrafı yükleyin.");
+        }
+
+        try
+        {
+            await using var transaction = db.Database.IsNpgsql() ? await ListingPhotoFiles.BeginWriteAsync(db, listingId, ct) : null;
+            var ilan = await db.Ilanlar
+                .Include(i => i.Fotograflar)
+                .Where(i => i.Id == listingId && i.Durum != "Gizli")
+                .FirstOrDefaultAsync(ct);
+
+            if (ilan is null)
+            {
+                return new ListingOperationResult(false, "İlan bulunamadı.", IsNotFound: true);
+            }
+
+            if (ilan.SahipId != currentUserId)
+            {
+                return new ListingOperationResult(
+                    false,
+                    "Bu ilana fotoğraf yükleme yetkiniz bulunmamaktadır (403 Forbidden). Yalnızca ilan sahibi fotoğraf ekleyebilir.",
+                    IsForbidden: true);
+            }
+
+            if (ilan.Tur is not ("Kayip" or "Buluntu"))
+            {
+                return new ListingOperationResult(false, "Fotoğraf yalnızca kayıp ve buluntu ilanlarına eklenebilir.");
+            }
+
+            var existingPhoto = ilan.Fotograflar.SingleOrDefault();
+            if (existingPhoto is not null && !replaceExisting)
+            {
+                return new ListingOperationResult(false, "Bu ilana zaten bir fotoğraf eklenmiş. Yeni fotoğraf yüklemek için önce mevcut fotoğrafı kaldırın.");
+            }
+
+            if (photoStorage is null)
+            {
+                throw new InvalidOperationException("Supabase Storage yapılandırması eksik.");
+            }
+
+            if (existingPhoto is not null && replaceExisting)
+            {
+                db.IlanFotograflari.Remove(existingPhoto);
+                await db.SaveChangesAsync(ct);
+            }
+
+            var newPhoto = new IlanFotografi
+            {
+                Id = Guid.NewGuid(),
+                IlanId = listingId,
+                YuklemeTarihi = _clock.GetUtcNow()
+            };
+            newPhoto.DosyaYolu = ListingPhotoFiles.Key(listingId, newPhoto.Id, extension);
+
+            db.IlanFotograflari.Add(newPhoto);
+            await db.SaveChangesAsync(ct);
+
+            try
+            {
+                await photoStorage.UploadAsync(newPhoto.DosyaYolu, stream, ListingPhotoFiles.ContentType(extension)!, ct);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or InvalidOperationException)
+            {
+                try { await photoStorage.DeleteAsync(newPhoto.DosyaYolu, CancellationToken.None); }
+                catch { /* ignore cleanup error */ }
+
+                if (transaction is null)
+                {
+                    db.IlanFotograflari.Remove(newPhoto);
+                    if (existingPhoto is not null && replaceExisting)
+                    {
+                        db.IlanFotograflari.Add(existingPhoto);
+                    }
+                    await db.SaveChangesAsync(CancellationToken.None);
+                }
+
+                throw;
+            }
+
+            if (existingPhoto is not null && replaceExisting)
+            {
+                try { await ListingPhotoFiles.DeleteIfManagedAsync(photoStorage, existingPhoto, ct); }
+                catch (Exception cleanupEx)
+                {
+                    logger.LogWarning(cleanupEx, "Eski ilan fotoğrafı Storage'dan temizlenemedi: {Path}", existingPhoto.DosyaYolu);
+                }
+            }
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+
+            return new ListingOperationResult(true, ListingId: listingId);
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("Supabase Storage", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogWarning(ex, "Fotoğraf yüklenemedi; Supabase Storage yapılandırması eksik: {ListingId}", listingId);
+            return new ListingOperationResult(false, "Fotoğraf saklama servisi (Supabase Storage) yapılandırılmamış. Lütfen User Secrets içine 'Supabase:StorageSecretKey' değerini ekleyin veya fotoğrafsız devam edin.");
+        }
+        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException or HttpRequestException ||
+                                   ex is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "İlan fotoğrafı yüklenemedi: {ListingId}", listingId);
+            return new ListingOperationResult(false, "Fotoğraf yüklenirken bir hata oluştu. Lütfen tekrar deneyin.");
+        }
+    }
+
+    public async Task<ListingOperationResult> DeleteListingPhotoAsync(
+        Guid listingId,
+        Guid currentUserId,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            await using var transaction = db.Database.IsNpgsql() ? await ListingPhotoFiles.BeginWriteAsync(db, listingId, ct) : null;
+            var ilan = await db.Ilanlar
+                .Include(i => i.Fotograflar)
+                .Where(i => i.Id == listingId && i.Durum != "Gizli")
+                .FirstOrDefaultAsync(ct);
+
+            if (ilan is null)
+            {
+                return new ListingOperationResult(false, "İlan bulunamadı.", IsNotFound: true);
+            }
+
+            if (ilan.SahipId != currentUserId)
+            {
+                return new ListingOperationResult(
+                    false,
+                    "Bu ilanın fotoğrafını silme yetkiniz bulunmamaktadır (403 Forbidden). Yalnızca ilan sahibi silebilir.",
+                    IsForbidden: true);
+            }
+
+            var photo = ilan.Fotograflar.SingleOrDefault();
+            if (photo is null)
+            {
+                return new ListingOperationResult(true, ListingId: listingId);
+            }
+
+            db.IlanFotograflari.Remove(photo);
+            await db.SaveChangesAsync(ct);
+            await ListingPhotoFiles.DeleteIfManagedAsync(photoStorage, photo, ct);
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+
+            return new ListingOperationResult(true, ListingId: listingId);
+        }
+        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException or HttpRequestException ||
+                                   ex is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "İlan fotoğrafı silinemedi: {ListingId}", listingId);
+            return new ListingOperationResult(false, "Fotoğraf silinemedi. Lütfen tekrar deneyin.");
         }
     }
 

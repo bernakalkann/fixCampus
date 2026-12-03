@@ -463,6 +463,206 @@ Require(
 
 Console.WriteLine("PASS: Tüm Hafta 5 kontrolleri (Buluşma Yer/Tarih/Saat Formu, Geliyorum, Katılımı Geri Alma, Tekrar Katılım Engeli ve Harita Bağlantısı) başarıyla doğrulandı.");
 
+// =========================================================================
+// 7. Hafta 6 — Kayıp-Buluntu Etiketleri, Çözüldü Durumu ve Tek Fotoğraf Formu
+// =========================================================================
+byte[] validPngBytes =
+[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+    0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52
+];
+byte[] validJpegBytes =
+[
+    0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46,
+    0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48
+];
+
+Microsoft.AspNetCore.Http.IFormFile MakeFormFile(byte[] content, string fileName, string contentType, long? overrideLength = null)
+{
+    var ms = new MemoryStream(content);
+    return new Microsoft.AspNetCore.Http.FormFile(ms, 0, overrideLength ?? content.Length, "Fotograf", fileName)
+    {
+        Headers = new Microsoft.AspNetCore.Http.HeaderDictionary(),
+        ContentType = contentType
+    };
+}
+
+// 7a. ListingFormViewModel fotoğraf doğrulamaları (Sosyal ilanda red, >5MB red, Kayıp/Buluntu'da kabul)
+var socialWithPhotoVm = new ListingFormViewModel
+{
+    Baslik = "Sosyal Buluşma",
+    Aciklama = "Açıklama",
+    Tur = "Sosyal",
+    KategoriId = validCategoryId,
+    Yer = "Kütüphane",
+    BulusmaTarihiGun = futureLocal.Date,
+    BulusmaSaati = new TimeSpan(14, 0, 0),
+    Fotograf = MakeFormFile(validPngBytes, "ornek.png", "image/png")
+};
+Require(
+    ValidateViewModel(socialWithPhotoVm).Any(r => r.MemberNames.Contains(nameof(ListingFormViewModel.Fotograf))),
+    "Hafta 6: Sosyal buluşma formunda fotoğraf kabul edilmemelidir.");
+
+var oversizedPhotoVm = new ListingFormViewModel
+{
+    Baslik = "Kayıp Cüzdan",
+    Aciklama = "Siyah deri cüzdan",
+    Tur = "Kayip",
+    KategoriId = categoryLostId,
+    Yer = "Yemekhane",
+    Fotograf = MakeFormFile(validPngBytes, "buyuk.png", "image/png", overrideLength: ListingPhotoFiles.MaxBytes + 1)
+};
+Require(
+    ValidateViewModel(oversizedPhotoVm).Any(r => r.MemberNames.Contains(nameof(ListingFormViewModel.Fotograf))),
+    "Hafta 6: 5 MB sınırını aşan fotoğraf reddedilmelidir.");
+
+var validLostPhotoVm = new ListingFormViewModel
+{
+    Baslik = "Kayıp Mavi Matara",
+    Aciklama = "Kütüphane girişinde unutuldu.",
+    Tur = "Kayip",
+    KategoriId = categoryLostId,
+    Yer = "Merkez Kütüphane",
+    Fotograf = MakeFormFile(validPngBytes, "matara.png", "image/png")
+};
+Require(
+    ValidateViewModel(validLostPhotoVm).Count == 0,
+    "Hafta 6: Geçerli PNG fotoğraf içeren Kayıp ilanı formu doğrulanmalıdır.");
+
+// 7b. IlanlarController Yeni / Duzenle / FotografSil / DurumGuncelle / Filtre akışları
+var week6Probe = DispatchProxy.Create<IListingService, Week6WebServiceProbe>();
+var week6Impl = (Week6WebServiceProbe)(object)week6Probe;
+week6Impl.Categories = [sampleCategorySocial, sampleCategoryLost];
+
+IlanlarController CreateWeek6Controller(Guid? uid)
+{
+    var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+    {
+        User = new System.Security.Claims.ClaimsPrincipal(
+            new System.Security.Claims.ClaimsIdentity(
+                uid.HasValue
+                    ? [
+                        new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, uid.Value.ToString()),
+                        new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Name, "Berke Test")
+                    ]
+                    : [],
+                "test"))
+    };
+    return new IlanlarController(week6Probe, NullLogger<IlanlarController>.Instance, clock)
+    {
+        ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = httpContext },
+        TempData = new Microsoft.AspNetCore.Mvc.ViewFeatures.TempDataDictionary(httpContext, new InMemoryTempDataProvider())
+    };
+}
+
+// Sahte uzantılı metin dosyası (.png adlı düz metin) -> CreateListingAsync hiç çağrılmadan reddedilmeli!
+var spoofPhotoController = CreateWeek6Controller(student1Id);
+var spoofResult = await spoofPhotoController.Yeni(new ListingFormViewModel
+{
+    Baslik = "Sahte Fotoğraflı Kayıp",
+    Aciklama = "Test",
+    Tur = "Kayip",
+    KategoriId = categoryLostId,
+    Yer = "Kantin",
+    Fotograf = MakeFormFile(System.Text.Encoding.UTF8.GetBytes("bu bir resim degildir ama uzunlugu 20 bayt"), "sahte.png", "image/png")
+});
+Require(
+    spoofResult is Microsoft.AspNetCore.Mvc.ViewResult &&
+    !spoofPhotoController.ModelState.IsValid &&
+    spoofPhotoController.ModelState.ContainsKey(nameof(ListingFormViewModel.Fotograf)) &&
+    week6Impl.CreatedIds.Count == 0,
+    "Hafta 6: Sahte uzantılı dosya veritabanına ilan oluşturmadan reddedilmelidir.");
+
+// Geçerli JPEG fotoğraflı Kayıp ilanı -> hem ilan hem fotoğraf kaydedilmeli ve Detay'a yönlendirmeli
+var createWithPhotoCtrl = CreateWeek6Controller(student1Id);
+var createWithPhotoRes = await createWithPhotoCtrl.Yeni(new ListingFormViewModel
+{
+    Baslik = "Bulunan Siyah Şemsiye",
+    Aciklama = "D-Blok girişinde bulundu.",
+    Tur = "Buluntu",
+    KategoriId = categoryLostId,
+    Yer = "D-Blok Girişi",
+    Fotograf = MakeFormFile(validJpegBytes, "semsiye.jpeg", "image/jpeg")
+}) as Microsoft.AspNetCore.Mvc.RedirectToActionResult;
+
+Require(
+    createWithPhotoRes is { ActionName: "Detay" } &&
+    week6Impl.CreatedIds.Count == 1 &&
+    week6Impl.SavedPhotos.ContainsKey(week6Impl.CreatedIds[0]),
+    "Hafta 6: Geçerli fotoğrafla oluşturulan ilan ve fotoğrafı kaydedilmelidir.");
+
+var createdLostFoundId = week6Impl.CreatedIds[0];
+
+// Fotoğraf yükleme hatasında yetim ilan bırakılmamalı (otomatik geri silinmeli)
+week6Impl.FailNextPhotoUpload = true;
+var failPhotoCtrl = CreateWeek6Controller(student1Id);
+var failPhotoRes = await failPhotoCtrl.Yeni(new ListingFormViewModel
+{
+    Baslik = "Storage Hatası Testi",
+    Aciklama = "Test",
+    Tur = "Kayip",
+    KategoriId = categoryLostId,
+    Yer = "Kütüphane",
+    Fotograf = MakeFormFile(validPngBytes, "test.png", "image/png")
+});
+Require(
+    failPhotoRes is Microsoft.AspNetCore.Mvc.ViewResult &&
+    !week6Impl.ActiveListings.ContainsKey(week6Impl.LastAttemptedCreateId),
+    "Hafta 6: Fotoğraf yüklemesi başarısız olursa yeni açılan ilan geri alınmalıdır.");
+
+// Çözüldü durumu: Başka öğrenci (student2) işaretleyemez -> 403 Forbid
+Require(
+    await CreateWeek6Controller(student2Id).DurumGuncelle(createdLostFoundId, "Cozuldu") is Microsoft.AspNetCore.Mvc.ForbidResult,
+    "Hafta 6: İlan sahibi olmayan kullanıcı ilanı 'Çözüldü' yapamamalıdır (403).");
+
+// İlan sahibi (student1) 'Cozuldu' işaretleyebilir ve tekrar 'Aktif' yapabilir
+var solveCtrl = CreateWeek6Controller(student1Id);
+var solveRes = await solveCtrl.DurumGuncelle(createdLostFoundId, "Cozuldu", "Benim") as Microsoft.AspNetCore.Mvc.RedirectToActionResult;
+Require(
+    solveRes is { ActionName: "Benim" } &&
+    week6Impl.ActiveListings[createdLostFoundId].Durum == "Cozuldu",
+    "Hafta 6: İlan sahibi kayıp/buluntu ilanını 'Çözüldü' olarak işaretleyebilmelidir.");
+
+var reopenCtrl = CreateWeek6Controller(student1Id);
+var reopenRes = await reopenCtrl.DurumGuncelle(createdLostFoundId, "Aktif") as Microsoft.AspNetCore.Mvc.RedirectToActionResult;
+Require(
+    reopenRes is { ActionName: "Detay" } &&
+    week6Impl.ActiveListings[createdLostFoundId].Durum == "Aktif",
+    "Hafta 6: İlan sahibi çözülen ilanı tekrar 'Aktif' durumuna alabilmelidir.");
+
+// Düzenle formundan mevcut fotoğrafı kaldırma ve durum güncelleme
+var editRemovePhotoCtrl = CreateWeek6Controller(student1Id);
+var editRemoveRes = await editRemovePhotoCtrl.Duzenle(createdLostFoundId, new ListingEditViewModel
+{
+    Id = createdLostFoundId,
+    Baslik = "Bulunan Siyah Şemsiye (Güncel)",
+    Aciklama = "Güvenliğe teslim edildi.",
+    Tur = "Buluntu",
+    Durum = "Cozuldu",
+    KategoriId = categoryLostId,
+    Yer = "Kampüs Güvenlik",
+    FotografiKaldir = true
+}) as Microsoft.AspNetCore.Mvc.RedirectToActionResult;
+
+Require(
+    editRemoveRes is { ActionName: "Detay" } &&
+    !week6Impl.SavedPhotos.ContainsKey(createdLostFoundId) &&
+    week6Impl.ActiveListings[createdLostFoundId].Durum == "Cozuldu",
+    "Hafta 6: Düzenleme ekranından fotoğraf kaldırılabilmeli ve Çözüldü durumu güncellenebilmelidir.");
+
+// Index birleşik Kayıp & Buluntu + Çözüldü filtresi kontrolü
+var indexFilterCtrl = CreateWeek6Controller(student1Id);
+var indexFilterView = await indexFilterCtrl.Index(null, null, null, 1, durum: "Cozuldu", kayipBuluntu: true) as Microsoft.AspNetCore.Mvc.ViewResult;
+var indexFilterVm = (ListingListViewModel)indexFilterView!.Model!;
+Require(
+    indexFilterVm.LostFoundOnly &&
+    indexFilterVm.SelectedDurum == "Cozuldu" &&
+    indexFilterVm.PagedListings.Items.Count == 1 &&
+    indexFilterVm.PagedListings.Items[0].Id == createdLostFoundId,
+    "Hafta 6: Birleşik Kayıp & Buluntu ve Çözüldü filtresi doğru sonuç döndürmelidir.");
+
+Console.WriteLine("PASS: Tüm Hafta 6 kontrolleri (Kayıp-Buluntu Etiketleri, Çözüldü Durumu, Tek Fotoğraf Doğrulama/Yükleme/Silme ve Filtreler) başarıyla doğrulandı.");
+
 static void Require(bool condition, string message)
 {
     if (!condition)
@@ -490,6 +690,125 @@ public class ParticipationServiceProbe : DispatchProxy
         nameof(IListingService.LeaveListingAsync) => Task.FromResult(OnLeave((Guid)args![0]!, (Guid)args[1]!)),
         _ => throw new NotSupportedException(targetMethod?.Name)
     };
+}
+
+public class Week6WebServiceProbe : DispatchProxy
+{
+    public List<Kategori> Categories { get; set; } = [];
+    public Dictionary<Guid, (Guid OwnerId, string Tur, string Durum, string Baslik, string Aciklama, string Yer, Guid KategoriId)> ActiveListings { get; } = new();
+    public Dictionary<Guid, string> SavedPhotos { get; } = new();
+    public List<Guid> CreatedIds { get; } = [];
+    public Guid LastAttemptedCreateId { get; private set; }
+    public bool FailNextPhotoUpload { get; set; }
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
+    {
+        nameof(IListingService.GetCategoriesAsync) => Task.FromResult<IReadOnlyList<CategoryDto>>(
+            Categories
+                .Where(c => args![0] is null || c.Tur == (string)args[0]!)
+                .Select(c => new CategoryDto(c.Id, c.Ad, c.Tur))
+                .ToList()),
+        nameof(IListingService.CreateListingAsync) => Task.FromResult(HandleCreate((CreateListingRequest)args![0]!, (Guid)args[1]!)),
+        nameof(IListingService.DeleteListingAsync) => Task.FromResult(HandleDelete((Guid)args![0]!, (Guid)args[1]!)),
+        nameof(IListingService.GetListingByIdAsync) => Task.FromResult(HandleGetById((Guid)args![0]!, (Guid?)args[1])),
+        nameof(IListingService.UpdateListingAsync) => Task.FromResult(HandleUpdate((Guid)args![0]!, (UpdateListingRequest)args[1]!, (Guid)args[2]!)),
+        nameof(IListingService.UpdateListingStatusAsync) => Task.FromResult(HandleUpdateStatus((Guid)args![0]!, (string)args[1]!, (Guid)args[2]!)),
+        nameof(IListingService.SaveListingPhotoAsync) => Task.FromResult(HandleSavePhoto((Guid)args![0]!, (Microsoft.AspNetCore.Http.IFormFile)args[1]!, (Guid)args[2]!, (bool)args[3]!)),
+        nameof(IListingService.DeleteListingPhotoAsync) => Task.FromResult(HandleDeletePhoto((Guid)args![0]!, (Guid)args[1]!)),
+        nameof(IListingService.GetListingsAsync) => Task.FromResult(HandleGetListings(args!)),
+        _ => throw new NotSupportedException(targetMethod?.Name)
+    };
+
+    private ListingOperationResult HandleCreate(CreateListingRequest req, Guid userId)
+    {
+        var id = Guid.NewGuid();
+        LastAttemptedCreateId = id;
+        ActiveListings[id] = (userId, req.Tur, "Aktif", req.Baslik, req.Aciklama, req.Yer, req.KategoriId);
+        if (!FailNextPhotoUpload)
+        {
+            CreatedIds.Add(id);
+        }
+        return new ListingOperationResult(true, ListingId: id);
+    }
+
+    private ListingOperationResult HandleDelete(Guid id, Guid userId)
+    {
+        if (!ActiveListings.TryGetValue(id, out var item)) return new ListingOperationResult(false, IsNotFound: true);
+        if (item.OwnerId != userId) return new ListingOperationResult(false, IsForbidden: true);
+        ActiveListings.Remove(id);
+        SavedPhotos.Remove(id);
+        return new ListingOperationResult(true);
+    }
+
+    private ListingDetailResponse? HandleGetById(Guid id, Guid? userId)
+    {
+        if (!ActiveListings.TryGetValue(id, out var item)) return null;
+        var photos = SavedPhotos.TryGetValue(id, out var url) ? new List<string> { url } : [];
+        var isOwner = userId.HasValue && item.OwnerId == userId.Value;
+        return new ListingDetailResponse(
+            id, item.OwnerId, "Öğrenci", item.KategoriId, "Genel",
+            item.Baslik, item.Aciklama, item.Tur, item.Yer, null,
+            item.Durum, DateTimeOffset.UtcNow, 0, photos, isOwner, isOwner);
+    }
+
+    private ListingOperationResult HandleUpdate(Guid id, UpdateListingRequest req, Guid userId)
+    {
+        if (!ActiveListings.TryGetValue(id, out var item)) return new ListingOperationResult(false, IsNotFound: true);
+        if (item.OwnerId != userId) return new ListingOperationResult(false, IsForbidden: true);
+        ActiveListings[id] = (item.OwnerId, req.Tur ?? item.Tur, item.Durum, req.Baslik, req.Aciklama, req.Yer, req.KategoriId);
+        return new ListingOperationResult(true, ListingId: id);
+    }
+
+    private ListingOperationResult HandleUpdateStatus(Guid id, string yeniDurum, Guid userId)
+    {
+        if (!ActiveListings.TryGetValue(id, out var item)) return new ListingOperationResult(false, IsNotFound: true);
+        if (item.OwnerId != userId) return new ListingOperationResult(false, IsForbidden: true);
+        if (item.Tur is not ("Kayip" or "Buluntu")) return new ListingOperationResult(false, "Sadece kayıp ve buluntu.");
+        ActiveListings[id] = item with { Durum = yeniDurum };
+        return new ListingOperationResult(true, ListingId: id);
+    }
+
+    private ListingOperationResult HandleSavePhoto(Guid id, Microsoft.AspNetCore.Http.IFormFile file, Guid userId, bool replace)
+    {
+        if (FailNextPhotoUpload)
+        {
+            FailNextPhotoUpload = false;
+            return new ListingOperationResult(false, "Storage hatası simülasyonu.");
+        }
+        if (!ActiveListings.TryGetValue(id, out var item)) return new ListingOperationResult(false, IsNotFound: true);
+        if (item.OwnerId != userId) return new ListingOperationResult(false, IsForbidden: true);
+        if (SavedPhotos.ContainsKey(id) && !replace) return new ListingOperationResult(false, "Zaten fotoğraf var.");
+        SavedPhotos[id] = $"/Ilanlar/{id}/Fotograf";
+        return new ListingOperationResult(true, ListingId: id);
+    }
+
+    private ListingOperationResult HandleDeletePhoto(Guid id, Guid userId)
+    {
+        if (!ActiveListings.TryGetValue(id, out var item)) return new ListingOperationResult(false, IsNotFound: true);
+        if (item.OwnerId != userId) return new ListingOperationResult(false, IsForbidden: true);
+        SavedPhotos.Remove(id);
+        return new ListingOperationResult(true, ListingId: id);
+    }
+
+    private PagedListingsResponse HandleGetListings(object?[] args)
+    {
+        var tur = (string?)args[0];
+        var lostFoundOnly = args.Length > 6 && args[6] is true;
+        var durum = args.Length > 7 ? (string?)args[7] : null;
+
+        var items = ActiveListings
+            .Where(kv => tur is null || kv.Value.Tur == tur)
+            .Where(kv => !lostFoundOnly || kv.Value.Tur is "Kayip" or "Buluntu")
+            .Where(kv => durum is null || kv.Value.Durum == durum)
+            .Select(kv => new ListingSummaryResponse(
+                kv.Key, kv.Value.OwnerId, "Öğrenci", kv.Value.KategoriId, "Genel",
+                kv.Value.Baslik, kv.Value.Aciklama, kv.Value.Tur, kv.Value.Yer, null,
+                kv.Value.Durum, DateTimeOffset.UtcNow, 0,
+                SavedPhotos.TryGetValue(kv.Key, out var p) ? p : null))
+            .ToList();
+
+        return new PagedListingsResponse(items, items.Count, 1, 12, 1);
+    }
 }
 
 sealed class InMemoryTempDataProvider : Microsoft.AspNetCore.Mvc.ViewFeatures.ITempDataProvider

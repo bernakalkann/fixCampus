@@ -1,7 +1,12 @@
 @model FixCampus.Web.Models.ListingListViewModel
 @{
     ViewData["Title"] = "Kampüs İlanları & Arama";
-    var hasActiveFilters = !string.IsNullOrEmpty(Model.SelectedTur) || Model.SelectedKategoriId.HasValue || !string.IsNullOrEmpty(Model.SearchQuery);
+    var hasActiveFilters = !string.IsNullOrEmpty(Model.SelectedTur) ||
+        Model.LostFoundOnly ||
+        Model.SelectedKategoriId.HasValue ||
+        !string.IsNullOrEmpty(Model.SearchQuery) ||
+        !string.IsNullOrEmpty(Model.SelectedDurum);
+    var newListingTur = Model.SelectedTur ?? (Model.LostFoundOnly ? "Kayip" : null);
 }
 
 <div class="container py-4">
@@ -9,12 +14,12 @@
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold text-dark mb-1">
-                <i class="bi bi-search text-primary me-2"></i>Kampüs İlanları & Arama
+                <i class="bi bi-search text-primary me-2"></i>Kampüs İlanları &amp; Arama
             </h2>
-            <p class="text-muted small mb-0">Kampüsteki sosyal buluşmaları keşfedin, kayıp ve buluntu duyurularını kolayca arayın.</p>
+            <p class="text-muted small mb-0">Kampüsteki sosyal buluşmaları keşfedin, fotoğraflı kayıp ve buluntu duyurularını durumlarına göre kolayca arayın.</p>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <a asp-controller="Ilanlar" asp-action="Yeni" asp-route-tur="@Model.SelectedTur" class="btn btn-dark btn-sm px-3 shadow-sm rounded-pill">
+            <a asp-controller="Ilanlar" asp-action="Yeni" asp-route-tur="@newListingTur" class="btn btn-dark btn-sm px-3 shadow-sm rounded-pill">
                 <i class="bi bi-plus-lg me-1"></i> Yeni İlan Ver
             </a>
         </div>
@@ -22,22 +27,25 @@
 
     @if (Model.ErrorMessage is not null)
     {
-        <partial name="_ListingLoadError" model="@(new FixCampus.Web.Models.ListingLoadErrorViewModel(Model.ErrorMessage, "Index", Model.SelectedTur, Model.SelectedKategoriId, Model.SearchQuery, Model.RetryPage))" />
+        <partial name="_ListingLoadError" model="@(new FixCampus.Web.Models.ListingLoadErrorViewModel(Model.ErrorMessage, "Index", Model.SelectedTur, Model.SelectedKategoriId, Model.SearchQuery, Model.RetryPage, Model.SelectedDurum, Model.LostFoundOnly ? true : null))" />
     }
     else
     {
     <!-- Hızlı Tür Filtreleme Butonları (Pills) -->
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <a asp-action="Index" asp-route-q="@Model.SearchQuery" class="btn btn-sm rounded-pill @(string.IsNullOrEmpty(Model.SelectedTur) ? "btn-dark" : "btn-outline-secondary")">
+        <a asp-action="Index" asp-route-q="@Model.SearchQuery" asp-route-durum="@Model.SelectedDurum" class="btn btn-sm rounded-pill @(string.IsNullOrEmpty(Model.SelectedTur) && !Model.LostFoundOnly ? "btn-dark" : "btn-outline-secondary")">
             Tüm İlanlar
         </a>
         <a asp-action="Index" asp-route-tur="Sosyal" asp-route-q="@Model.SearchQuery" class="btn btn-sm rounded-pill @(Model.SelectedTur == "Sosyal" ? "btn-primary" : "btn-outline-secondary")">
             <i class="bi bi-people-fill me-1"></i> Sosyal Radar
         </a>
-        <a asp-action="Index" asp-route-tur="Kayip" asp-route-q="@Model.SearchQuery" class="btn btn-sm rounded-pill @(Model.SelectedTur == "Kayip" ? "btn-danger" : "btn-outline-secondary")">
+        <a asp-action="Index" asp-route-kayipBuluntu="true" asp-route-q="@Model.SearchQuery" asp-route-durum="@Model.SelectedDurum" class="btn btn-sm rounded-pill @(Model.LostFoundOnly ? "btn-dark" : "btn-outline-secondary")">
+            <i class="bi bi-box-seam-fill me-1"></i> Kayıp &amp; Buluntu
+        </a>
+        <a asp-action="Index" asp-route-tur="Kayip" asp-route-q="@Model.SearchQuery" asp-route-durum="@Model.SelectedDurum" class="btn btn-sm rounded-pill @(Model.SelectedTur == "Kayip" ? "btn-danger" : "btn-outline-secondary")">
             <i class="bi bi-exclamation-circle-fill me-1"></i> Kayıp Eşyalar
         </a>
-        <a asp-action="Index" asp-route-tur="Buluntu" asp-route-q="@Model.SearchQuery" class="btn btn-sm rounded-pill @(Model.SelectedTur == "Buluntu" ? "btn-success" : "btn-outline-secondary")">
+        <a asp-action="Index" asp-route-tur="Buluntu" asp-route-q="@Model.SearchQuery" asp-route-durum="@Model.SelectedDurum" class="btn btn-sm rounded-pill @(Model.SelectedTur == "Buluntu" ? "btn-success" : "btn-outline-secondary")">
             <i class="bi bi-check-circle-fill me-1"></i> Buluntu Eşyalar
         </a>
     </div>
@@ -47,9 +55,13 @@
         <form method="get" asp-controller="Ilanlar" asp-action="Index" class="row g-2 align-items-center">
             <!-- Tür (Gizli veya Seçili Değer) -->
             <input type="hidden" name="tur" value="@Model.SelectedTur" />
+            @if (Model.LostFoundOnly)
+            {
+                <input type="hidden" name="kayipBuluntu" value="true" />
+            }
 
             <!-- Kategori Filtresi -->
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <select name="kategoriId" class="form-select form-select-sm rounded-3">
                     <option value="" selected="@(!Model.SelectedKategoriId.HasValue)">Tüm Kategoriler</option>
                     @foreach (var cat in Model.Categories)
@@ -64,11 +76,20 @@
                 </select>
             </div>
 
+            <!-- Durum Filtresi (Aktif / Çözüldü) -->
+            <div class="col-md-3">
+                <select name="durum" class="form-select form-select-sm rounded-3">
+                    <option value="" selected="@(string.IsNullOrEmpty(Model.SelectedDurum))">Tüm Durumlar</option>
+                    <option value="Aktif" selected="@(Model.SelectedDurum == "Aktif")">Yalnızca Aktif</option>
+                    <option value="Cozuldu" selected="@(Model.SelectedDurum == "Cozuldu")">Çözüldü (Sahibine Ulaştı)</option>
+                </select>
+            </div>
+
             <!-- Metin Arama -->
-            <div class="col-md-6">
+            <div class="col-md-4">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light border-end-0 rounded-start-3"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" name="q" value="@Model.SearchQuery" class="form-control border-start-0 rounded-end-3" placeholder="Başlık, açıklama veya konumda ara (örn: kütüphane, cüzdan)..." />
+                    <input type="text" name="q" value="@Model.SearchQuery" class="form-control border-start-0 rounded-end-3" placeholder="Başlık, açıklama veya konumda ara..." />
                 </div>
             </div>
 
@@ -86,11 +107,18 @@
             <div class="d-flex flex-wrap align-items-center gap-2 pt-3 mt-3 border-top">
                 <span class="small text-muted fw-semibold me-1"><i class="bi bi-sliders me-1"></i>Aktif Filtreler:</span>
 
-                @if (!string.IsNullOrEmpty(Model.SelectedTur))
+                @if (Model.LostFoundOnly)
+                {
+                    <span class="badge bg-light text-dark border rounded-pill py-2 px-3 small d-flex align-items-center gap-1">
+                        Tür: Kayıp &amp; Buluntu
+                        <a asp-action="Index" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-q="@Model.SearchQuery" asp-route-durum="@Model.SelectedDurum" class="text-muted text-decoration-none ms-1">&times;</a>
+                    </span>
+                }
+                else if (!string.IsNullOrEmpty(Model.SelectedTur))
                 {
                     <span class="badge bg-light text-dark border rounded-pill py-2 px-3 small d-flex align-items-center gap-1">
                         Tür: @(Model.SelectedTur switch { "Sosyal" => "Sosyal Radar", "Kayip" => "Kayıp Eşya", "Buluntu" => "Buluntu Eşya", _ => Model.SelectedTur })
-                        <a asp-action="Index" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-q="@Model.SearchQuery" class="text-muted text-decoration-none ms-1">&times;</a>
+                        <a asp-action="Index" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-q="@Model.SearchQuery" asp-route-durum="@Model.SelectedDurum" class="text-muted text-decoration-none ms-1">&times;</a>
                     </span>
                 }
 
@@ -99,7 +127,15 @@
                     var selectedCatName = Model.Categories.FirstOrDefault(c => c.Id == Model.SelectedKategoriId.Value)?.Ad ?? "Kategori";
                     <span class="badge bg-light text-dark border rounded-pill py-2 px-3 small d-flex align-items-center gap-1">
                         Kategori: @selectedCatName
-                        <a asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-q="@Model.SearchQuery" class="text-muted text-decoration-none ms-1">&times;</a>
+                        <a asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kayipBuluntu="@(Model.LostFoundOnly ? true : (bool?)null)" asp-route-q="@Model.SearchQuery" asp-route-durum="@Model.SelectedDurum" class="text-muted text-decoration-none ms-1">&times;</a>
+                    </span>
+                }
+
+                @if (!string.IsNullOrEmpty(Model.SelectedDurum))
+                {
+                    <span class="badge bg-light text-dark border rounded-pill py-2 px-3 small d-flex align-items-center gap-1">
+                        Durum: @(Model.SelectedDurum == "Cozuldu" ? "Çözüldü" : "Aktif")
+                        <a asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kayipBuluntu="@(Model.LostFoundOnly ? true : (bool?)null)" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-q="@Model.SearchQuery" class="text-muted text-decoration-none ms-1">&times;</a>
                     </span>
                 }
 
@@ -107,7 +143,7 @@
                 {
                     <span class="badge bg-light text-dark border rounded-pill py-2 px-3 small d-flex align-items-center gap-1">
                         Arama: "@Model.SearchQuery"
-                        <a asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kategoriId="@Model.SelectedKategoriId" class="text-muted text-decoration-none ms-1">&times;</a>
+                        <a asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kayipBuluntu="@(Model.LostFoundOnly ? true : (bool?)null)" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-durum="@Model.SelectedDurum" class="text-muted text-decoration-none ms-1">&times;</a>
                     </span>
                 }
 
@@ -143,7 +179,7 @@
                         <i class="bi bi-arrow-counterclockwise me-1"></i> Filtreleri Temizle
                     </a>
                 }
-                <a asp-controller="Ilanlar" asp-action="Yeni" asp-route-tur="@Model.SelectedTur" class="btn btn-dark btn-sm px-4 rounded-pill">
+                <a asp-controller="Ilanlar" asp-action="Yeni" asp-route-tur="@newListingTur" class="btn btn-dark btn-sm px-4 rounded-pill">
                     <i class="bi bi-plus-circle me-1"></i> Yeni İlan Ver
                 </a>
             </div>
@@ -170,8 +206,15 @@
                                     _ => item.Tur
                                 })
                             </span>
-                            <span class="text-muted small" style="font-size: 0.8rem;">@item.OlusturulmaTarihi.ToString("dd MMM yyyy")</span>
+                            <span class="text-muted small" style="font-size: 0.8rem;">@item.OlusturulmaTarihi.ToLocalTime().ToString("dd MMM yyyy")</span>
                         </div>
+
+                        @if (!string.IsNullOrEmpty(item.IlkFotografUrl))
+                        {
+                            <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="d-block mb-3 rounded-3 overflow-hidden border bg-light">
+                                <img src="@item.IlkFotografUrl" alt="@item.Baslik" class="w-100" style="height: 150px; object-fit: cover;" />
+                            </a>
+                        }
 
                         <h5 class="fw-bold text-dark mb-1 text-truncate">@item.Baslik</h5>
                         <p class="text-muted small mb-3 text-truncate-2" style="min-height: 2.4rem;">@item.Aciklama</p>
@@ -201,9 +244,17 @@
                                         <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check2-circle me-1"></i>Katılıyorsun</span>
                                     }
                                 }
+                                else if (item.Durum == "Cozuldu")
+                                {
+                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">
+                                        <i class="bi bi-check2-all me-1"></i>Çözüldü
+                                    </span>
+                                }
                                 else
                                 {
-                                    <span class="badge bg-light text-muted border">@item.Durum</span>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                        <i class="bi bi-circle-fill me-1" style="font-size: 0.45rem;"></i>@(item.Tur == "Kayip" ? "Aranıyor" : "Sahibini Bekliyor")
+                                    </span>
                                 }
                             </span>
                             <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="btn btn-sm btn-outline-dark px-3 rounded-pill">
@@ -222,16 +273,16 @@
                 <nav aria-label="İlan sayfaları">
                     <ul class="pagination pagination-sm mb-0">
                         <li class="page-item @(Model.PagedListings.Page <= 1 ? "disabled" : "")">
-                            <a class="page-link rounded-start-pill" asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-q="@Model.SearchQuery" asp-route-sayfa="@(Model.PagedListings.Page - 1)">&laquo; Önceki</a>
+                            <a class="page-link rounded-start-pill" asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kayipBuluntu="@(Model.LostFoundOnly ? true : (bool?)null)" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-durum="@Model.SelectedDurum" asp-route-q="@Model.SearchQuery" asp-route-sayfa="@(Model.PagedListings.Page - 1)">&laquo; Önceki</a>
                         </li>
                         @for (int p = 1; p <= Model.PagedListings.TotalPages; p++)
                         {
                             <li class="page-item @(p == Model.PagedListings.Page ? "active" : "")">
-                                <a class="page-link" asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-q="@Model.SearchQuery" asp-route-sayfa="@p">@p</a>
+                                <a class="page-link" asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kayipBuluntu="@(Model.LostFoundOnly ? true : (bool?)null)" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-durum="@Model.SelectedDurum" asp-route-q="@Model.SearchQuery" asp-route-sayfa="@p">@p</a>
                             </li>
                         }
                         <li class="page-item @(Model.PagedListings.Page >= Model.PagedListings.TotalPages ? "disabled" : "")">
-                            <a class="page-link rounded-end-pill" asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-q="@Model.SearchQuery" asp-route-sayfa="@(Model.PagedListings.Page + 1)">Sonraki &raquo;</a>
+                            <a class="page-link rounded-end-pill" asp-action="Index" asp-route-tur="@Model.SelectedTur" asp-route-kayipBuluntu="@(Model.LostFoundOnly ? true : (bool?)null)" asp-route-kategoriId="@Model.SelectedKategoriId" asp-route-durum="@Model.SelectedDurum" asp-route-q="@Model.SearchQuery" asp-route-sayfa="@(Model.PagedListings.Page + 1)">Sonraki &raquo;</a>
                         </li>
                     </ul>
                 </nav>

@@ -150,12 +150,22 @@
                                 </div>
                             </div>
 
-                            <h5 class="fw-bold text-dark mb-1">
-                                <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="text-dark text-decoration-none">
-                                    @item.Baslik
-                                </a>
-                            </h5>
-                            <p class="text-muted small mb-3">@item.Aciklama</p>
+                            <div class="d-flex gap-3 align-items-start mb-3">
+                                @if (!string.IsNullOrEmpty(item.IlkFotografUrl))
+                                {
+                                    <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="flex-shrink-0">
+                                        <img src="@item.IlkFotografUrl" alt="@item.Baslik" class="rounded-3 border" style="width: 88px; height: 88px; object-fit: cover;" />
+                                    </a>
+                                }
+                                <div class="flex-grow-1 overflow-hidden">
+                                    <h5 class="fw-bold text-dark mb-1">
+                                        <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="text-dark text-decoration-none">
+                                            @item.Baslik
+                                        </a>
+                                    </h5>
+                                    <p class="text-muted small mb-0">@item.Aciklama</p>
+                                </div>
+                            </div>
 
                             <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top mt-auto gap-2">
                                 @if (item.Tur == "Sosyal")
@@ -200,7 +210,18 @@
                                     <div class="d-flex flex-wrap align-items-center gap-2 small text-muted">
                                         <i class="bi bi-person-circle"></i>
                                         <span>İlan Sahibi: @item.SahipAd</span>
-                                        <span class="badge bg-light text-muted border rounded-pill">@item.Durum</span>
+                                        @if (item.Durum == "Cozuldu")
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill">
+                                                <i class="bi bi-check2-all me-1"></i>Çözüldü
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">
+                                                @(item.Tur == "Kayip" ? "Aranıyor" : "Sahibini Bekliyor")
+                                            </span>
+                                        }
                                     </div>
                                     <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="btn btn-sm btn-dark rounded-pill px-3">
                                         İncele <i class="bi bi-arrow-right ms-1"></i>
@@ -257,7 +278,7 @@
                 </h6>
                 <div class="d-flex flex-column gap-2 small">
                     <div class="d-flex justify-content-between align-items-center p-2 rounded-2 bg-light">
-                        <span class="text-secondary">Aktif İlanlar</span>
+                        <span class="text-secondary">Toplam İlanlar</span>
                         <strong class="text-dark">@Model.TotalCount</strong>
                     </div>
                     <div class="d-flex justify-content-between align-items-center p-2 rounded-2 bg-light">
@@ -266,7 +287,11 @@
                     </div>
                     <div class="d-flex justify-content-between align-items-center p-2 rounded-2 bg-light">
                         <span class="text-secondary">Kayıp &amp; Buluntu</span>
-                        <strong class="text-success fw-bold">@(Model.LostCount + Model.FoundCount)</strong>
+                        <strong class="text-dark">@(Model.LostCount + Model.FoundCount)</strong>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded-2 bg-light">
+                        <span class="text-secondary">Çözülen Eşyalar</span>
+                        <strong class="text-success fw-bold">@Model.SolvedCount</strong>
                     </div>
                 </div>
                 <div class="d-grid gap-2 mt-3 pt-3 border-top">

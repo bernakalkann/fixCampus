@@ -15,11 +15,11 @@
             <div class="card border rounded-4 shadow-sm overflow-hidden">
                 <div class="card-header bg-light border-bottom p-4">
                     <h1 class="h4 fw-bold mb-1">Yeni Kampüs İlanı Oluştur</h1>
-                    <p class="text-muted small mb-0">Sosyal buluşma organize edin veya kayıp/buluntu eşya duyurusu paylaşın.</p>
+                    <p class="text-muted small mb-0">Sosyal buluşma organize edin veya kayıp/buluntu eşya duyurusu (isteğe bağlı tek fotoğrafla) paylaşın.</p>
                 </div>
 
                 <div class="card-body p-4">
-                    <form asp-action="Yeni" method="post" novalidate>
+                    <form asp-action="Yeni" method="post" enctype="multipart/form-data" novalidate>
                         @Html.AntiForgeryToken()
 
                         <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 small" role="alert"></div>
@@ -39,14 +39,14 @@
                                     <input type="radio" class="btn-check listing-type-radio" name="Tur" id="turKayip" value="Kayip" @(Model.Tur == "Kayip" ? "checked" : "")>
                                     <label class="btn btn-outline-danger w-100 py-3 rounded-3 text-start px-3" for="turKayip">
                                         <div class="fw-bold"><i class="bi bi-exclamation-circle-fill me-1"></i> Kayıp Eşya</div>
-                                        <div class="small opacity-75">Kaybettiğiniz eşyalar</div>
+                                        <div class="small opacity-75">Kaybettiğiniz eşya (Aranıyor)</div>
                                     </label>
                                 </div>
                                 <div class="col-md-4">
                                     <input type="radio" class="btn-check listing-type-radio" name="Tur" id="turBuluntu" value="Buluntu" @(Model.Tur == "Buluntu" ? "checked" : "")>
                                     <label class="btn btn-outline-success w-100 py-3 rounded-3 text-start px-3" for="turBuluntu">
                                         <div class="fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Buluntu Eşya</div>
-                                        <div class="small opacity-75">Bulduğunuz eşyalar</div>
+                                        <div class="small opacity-75">Bulduğunuz eşya (Sahibini bekliyor)</div>
                                     </label>
                                 </div>
                             </div>
@@ -71,12 +71,12 @@
 
                             <div class="col-md-7">
                                 <label asp-for="Baslik" class="form-label fw-semibold small">İlan Başlığı <span class="text-danger">*</span></label>
-                                <input asp-for="Baslik" class="form-control" placeholder="Örn: Merkez Kütüphane Algoritma Çalışma Grubu" maxlength="150" />
+                                <input asp-for="Baslik" class="form-control" placeholder="Örn: Merkez Kütüphane Mavi Kulaklık / Algoritma Çalışma Grubu" maxlength="150" />
                                 <span asp-validation-for="Baslik" class="text-danger small"></span>
                             </div>
                         </div>
 
-                        <!-- Konum ve Buluşma Zamanı -->
+                        <!-- Konum, Buluşma Zamanı ve Fotoğraf -->
                         <div class="row g-3 mb-3">
                             <div class="col-md-12">
                                 <label asp-for="Yer" class="form-label fw-semibold small">Kampüs İçi Konum / Yer <span class="text-danger">*</span></label>
@@ -95,6 +95,7 @@
                                 <span asp-validation-for="Yer" class="text-danger small"></span>
                             </div>
 
+                            <!-- Sosyal Buluşma Tarihi & Saati -->
                             <div class="col-md-12" id="bulusmaTarihiContainer" style="@(Model.Tur == "Sosyal" ? "" : "display:none;")">
                                 <div class="p-3 rounded-3 bg-light border">
                                     <div class="row g-3">
@@ -118,12 +119,46 @@
                                     <span asp-validation-for="BulusmaZamani" class="text-danger small d-block"></span>
                                 </div>
                             </div>
+
+                            <!-- Kayıp & Buluntu İsteğe Bağlı Tek Fotoğraf Alanı -->
+                            <div class="col-md-12" id="fotografContainer" style="@(Model.Tur is "Kayip" or "Buluntu" ? "" : "display:none;")">
+                                <div class="p-3 rounded-3 bg-light border">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label asp-for="Fotograf" class="form-label fw-semibold small mb-0">
+                                            <i class="bi bi-camera-fill me-1 text-dark"></i>Eşya Fotoğrafı <span class="badge bg-secondary-subtle text-secondary border ms-1 fw-normal">İsteğe Bağlı &bull; Tek Fotoğraf</span>
+                                        </label>
+                                        <span class="text-muted" style="font-size: 0.75rem;">JPEG, PNG, WebP &bull; Maks. 5 MB</span>
+                                    </div>
+
+                                    <input asp-for="Fotograf" type="file" id="fotografInput" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+
+                                    <div id="photoPreviewContainer" class="mt-3 p-2 bg-white border rounded-3" style="display: none;">
+                                        <div class="d-flex align-items-center justify-content-between gap-3">
+                                            <div class="d-flex align-items-center gap-3 overflow-hidden">
+                                                <img id="photoPreviewImg" alt="Seçilen fotoğraf önizlemesi" class="rounded-2 border" style="width: 64px; height: 64px; object-fit: cover;" />
+                                                <div class="small text-truncate">
+                                                    <div class="fw-semibold text-dark">Seçilen Fotoğraf Önizlemesi</div>
+                                                    <div id="photoPreviewMeta" class="text-muted"></div>
+                                                </div>
+                                            </div>
+                                            <button type="button" id="clearPhotoBtn" class="btn btn-sm btn-outline-danger rounded-pill px-3 flex-shrink-0">
+                                                <i class="bi bi-x-lg me-1"></i>Seçimi Kaldır
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-text small mt-2">
+                                        <i class="bi bi-shield-check me-1"></i>Yüklenen fotoğraf Supabase Storage üzerinde özel (private) alanda saklanır ve yalnızca oturum açmış kampüs kullanıcılarına gösterilir.
+                                    </div>
+                                    <span asp-validation-for="Fotograf" class="text-danger small d-block mt-1"></span>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Açıklama -->
                         <div class="mb-4">
                             <label asp-for="Aciklama" class="form-label fw-semibold small">Detaylı Açıklama <span class="text-danger">*</span></label>
-                            <textarea asp-for="Aciklama" class="form-control" rows="4" placeholder="Etkinlik detaylarını veya eşyanın ayırt edici özelliklerini, iletişim tercihlerinizi yazın..." maxlength="3000"></textarea>
+                            <textarea asp-for="Aciklama" class="form-control" rows="4" placeholder="Etkinlik detaylarını veya eşyanın ayırt edici özelliklerini, teslim/iletişim tercihlerinizi yazın..." maxlength="3000"></textarea>
                             <span asp-validation-for="Aciklama" class="text-danger small"></span>
                         </div>
 
@@ -143,10 +178,12 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <partial name="_MeetingFormScriptsPartial" />
+    <partial name="_PhotoUploadScriptsPartial" />
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const radios = document.querySelectorAll('.listing-type-radio');
             const dateContainer = document.getElementById('bulusmaTarihiContainer');
+            const photoContainer = document.getElementById('fotografContainer');
             const dateInput = document.getElementById('bulusmaZamaniInput');
             const dayInput = document.getElementById('bulusmaTarihInput');
             const timeInput = document.getElementById('bulusmaSaatInput');
@@ -165,10 +202,13 @@
             async function updateTypeUI(selectedType) {
                 if (selectedType === 'Sosyal') {
                     dateContainer.style.display = '';
+                    if (photoContainer) photoContainer.style.display = 'none';
+                    if (window.fixCampusResetPhotoUpload) window.fixCampusResetPhotoUpload();
                     fillDefaultMeetingIfEmpty();
                     if (window.fixCampusSyncMeetingDate) window.fixCampusSyncMeetingDate();
                 } else {
                     dateContainer.style.display = 'none';
+                    if (photoContainer) photoContainer.style.display = '';
                     if (dateInput) dateInput.value = '';
                     if (dayInput) dayInput.value = '';
                     if (timeInput) timeInput.value = '';

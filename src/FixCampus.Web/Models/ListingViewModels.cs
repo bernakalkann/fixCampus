@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using FixCampus.Web.Contracts;
+using FixCampus.Web.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FixCampus.Web.Models;
@@ -13,6 +15,8 @@ public sealed class ListingListViewModel
     public string? SelectedTur { get; init; }
     public Guid? SelectedKategoriId { get; init; }
     public string? SearchQuery { get; init; }
+    public string? SelectedDurum { get; init; }
+    public bool LostFoundOnly { get; init; }
 }
 
 public sealed class MyListingsViewModel
@@ -23,6 +27,7 @@ public sealed class MyListingsViewModel
     public int TotalCount { get; init; }
     public int SocialCount { get; init; }
     public int LostFoundCount { get; init; }
+    public int SolvedCount { get; init; }
 }
 
 public sealed class HomeFeedViewModel
@@ -33,6 +38,7 @@ public sealed class HomeFeedViewModel
     public int SocialCount { get; init; }
     public int LostCount { get; init; }
     public int FoundCount { get; init; }
+    public int SolvedCount { get; init; }
 }
 
 public class ListingFormViewModel : IValidatableObject
@@ -75,6 +81,9 @@ public class ListingFormViewModel : IValidatableObject
 
     [Display(Name = "Buluşma Saati")]
     public TimeSpan? BulusmaSaati { get; set; }
+
+    [Display(Name = "İlan Fotoğrafı (İsteğe Bağlı)")]
+    public IFormFile? Fotograf { get; set; }
 
     public IReadOnlyList<CategoryDto> Categories { get; set; } = [];
 
@@ -144,10 +153,31 @@ public class ListingFormViewModel : IValidatableObject
         {
             yield return new ValidationResult("Kayıp ve buluntu ilanlarında buluşma tarihi boş olmalıdır.", [nameof(BulusmaZamani)]);
         }
+
+        if (Fotograf is not null)
+        {
+            if (trimmedType is not ("Kayip" or "Buluntu"))
+            {
+                yield return new ValidationResult("Fotoğraf yalnızca kayıp ve buluntu ilanlarına eklenebilir.", [nameof(Fotograf)]);
+            }
+            else if (Fotograf.Length <= 0)
+            {
+                yield return new ValidationResult("Seçilen fotoğraf dosyası boş olamaz.", [nameof(Fotograf)]);
+            }
+            else if (Fotograf.Length > ListingPhotoFiles.MaxBytes)
+            {
+                yield return new ValidationResult("Fotoğraf boyutu en fazla 5 MB olabilir.", [nameof(Fotograf)]);
+            }
+        }
     }
 }
 
 public sealed class ListingEditViewModel : ListingFormViewModel
 {
     public Guid Id { get; set; }
+    public string Durum { get; set; } = "Aktif";
+    public string? MevcutFotografUrl { get; set; }
+
+    [Display(Name = "Mevcut fotoğrafı kaldır")]
+    public bool FotografiKaldir { get; set; }
 }

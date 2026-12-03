@@ -10,7 +10,7 @@
             <h2 class="fw-bold text-dark mb-1">
                 <i class="bi bi-collection text-primary me-2"></i>İlanlarım
             </h2>
-            <p class="text-muted small mb-0">Oluşturduğunuz tüm sosyal buluşmalar ve kayıp/buluntu duyurularının yönetimi.</p>
+            <p class="text-muted small mb-0">Oluşturduğunuz tüm sosyal buluşmalar ve kayıp/buluntu duyurularının durum ve fotoğraf yönetimi.</p>
         </div>
         <div>
             <a asp-action="Yeni" class="btn btn-dark btn-sm px-3 rounded-pill shadow-sm">
@@ -27,7 +27,7 @@
     {
     <!-- İstatistik Rozetleri / Özet Kartları -->
     <div class="row g-3 mb-4">
-        <div class="col-sm-4">
+        <div class="col-6 col-lg-3">
             <div class="card border rounded-4 p-3 bg-white shadow-sm h-100">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
@@ -40,7 +40,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-sm-4">
+        <div class="col-6 col-lg-3">
             <div class="card border rounded-4 p-3 bg-white shadow-sm h-100">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
@@ -53,15 +53,28 @@
                 </div>
             </div>
         </div>
-        <div class="col-sm-4">
+        <div class="col-6 col-lg-3">
             <div class="card border rounded-4 p-3 bg-white shadow-sm h-100">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
-                        <div class="text-muted small fw-semibold text-uppercase">Kayıp & Buluntu</div>
+                        <div class="text-muted small fw-semibold text-uppercase">Kayıp &amp; Buluntu</div>
                         <div class="fs-3 fw-bold text-danger">@Model.LostFoundCount</div>
                     </div>
                     <div class="p-3 bg-danger-subtle rounded-circle text-danger">
                         <i class="bi bi-box-seam fs-4"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border rounded-4 p-3 bg-white shadow-sm h-100">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted small fw-semibold text-uppercase">Çözülen Eşya</div>
+                        <div class="fs-3 fw-bold text-success">@Model.SolvedCount</div>
+                    </div>
+                    <div class="p-3 bg-success-subtle rounded-circle text-success">
+                        <i class="bi bi-check2-all fs-4"></i>
                     </div>
                 </div>
             </div>
@@ -121,11 +134,11 @@
                     <thead class="table-light">
                         <tr>
                             <th style="width: 110px;">Tür</th>
-                            <th>İlan Başlığı & Detay</th>
-                            <th>Kategori & Konum</th>
+                            <th>İlan Başlığı &amp; Detay</th>
+                            <th>Kategori &amp; Konum</th>
                             <th style="width: 160px;">Tarih</th>
-                            <th style="width: 100px;">Durum</th>
-                            <th class="text-end pe-4" style="min-width: 160px;">İşlemler</th>
+                            <th style="width: 120px;">Durum</th>
+                            <th class="text-end pe-4" style="min-width: 210px;">İşlemler</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -148,10 +161,18 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <a asp-action="Detay" asp-route-id="@item.Id" class="fw-bold text-dark text-decoration-none d-block text-truncate" style="max-width: 280px;">
-                                        @item.Baslik
-                                    </a>
-                                    <div class="text-muted small text-truncate" style="max-width: 280px;">@item.Aciklama</div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (!string.IsNullOrEmpty(item.IlkFotografUrl))
+                                        {
+                                            <img src="@item.IlkFotografUrl" alt="@item.Baslik" class="rounded-2 border flex-shrink-0" style="width: 40px; height: 40px; object-fit: cover;" />
+                                        }
+                                        <div class="overflow-hidden">
+                                            <a asp-action="Detay" asp-route-id="@item.Id" class="fw-bold text-dark text-decoration-none d-block text-truncate" style="max-width: 250px;">
+                                                @item.Baslik
+                                            </a>
+                                            <div class="text-muted small text-truncate" style="max-width: 250px;">@item.Aciklama</div>
+                                        </div>
+                                    </div>
                                 </td>
                                 <td>
                                     <div class="small fw-medium text-dark"><i class="bi bi-tag me-1 text-secondary"></i>@item.KategoriAd</div>
@@ -178,7 +199,7 @@
                                     }
                                     else
                                     {
-                                        <div class="small text-dark">@item.OlusturulmaTarihi.ToString("dd.MM.yyyy")</div>
+                                        <div class="small text-dark">@item.OlusturulmaTarihi.ToLocalTime().ToString("dd.MM.yyyy")</div>
                                         <div class="text-muted small" style="font-size: 0.75rem;">Yayın Tarihi</div>
                                     }
                                 </td>
@@ -188,20 +209,33 @@
                                         "Cozuldu" => "bg-secondary text-white",
                                         _ => "bg-dark text-white"
                                     }) px-2 py-1 rounded-pill small">
-                                        @item.Durum
+                                        @(item.Durum == "Cozuldu" ? "Çözüldü" : item.Durum)
                                     </span>
                                 </td>
                                 <td class="text-end pe-4">
-                                    <div class="btn-group btn-group-sm">
-                                        <a asp-action="Detay" asp-route-id="@item.Id" class="btn btn-outline-dark" title="Detay İncele">
-                                            <i class="bi bi-eye"></i>
-                                        </a>
-                                        <a asp-action="Duzenle" asp-route-id="@item.Id" class="btn btn-outline-secondary" title="Düzenle">
-                                            <i class="bi bi-pencil"></i>
-                                        </a>
-                                        <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#delModal-@item.Id" title="Sil">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        @if (item.Tur is "Kayip" or "Buluntu")
+                                        {
+                                            <form asp-action="DurumGuncelle" asp-route-id="@item.Id" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="durum" value="@(item.Durum == "Cozuldu" ? "Aktif" : "Cozuldu")" />
+                                                <input type="hidden" name="returnAction" value="Benim" />
+                                                <button type="submit" class="btn btn-sm @(item.Durum == "Cozuldu" ? "btn-outline-secondary" : "btn-outline-success")" title="@(item.Durum == "Cozuldu" ? "Yeniden Aktif Et" : "Çözüldü Olarak İşaretle")">
+                                                    <i class="bi @(item.Durum == "Cozuldu" ? "bi-arrow-counterclockwise" : "bi-check2-all")"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                        <div class="btn-group btn-group-sm">
+                                            <a asp-action="Detay" asp-route-id="@item.Id" class="btn btn-outline-dark" title="Detay İncele">
+                                                <i class="bi bi-eye"></i>
+                                            </a>
+                                            <a asp-action="Duzenle" asp-route-id="@item.Id" class="btn btn-outline-secondary" title="Düzenle">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#delModal-@item.Id" title="Sil">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
                                     </div>
 
                                     <!-- Silme Onay Modalı -->
@@ -216,7 +250,7 @@
                                                 </div>
                                                 <div class="modal-body">
                                                     <p class="mb-2"><strong>"@item.Baslik"</strong> başlıklı ilanı silmek istediğinize emin misiniz?</p>
-                                                    <p class="text-muted small mb-0">Bu işlem geri alınamaz. İlana bağlı tüm veriler kalıcı olarak silinecektir.</p>
+                                                    <p class="text-muted small mb-0">Bu işlem geri alınamaz. İlana bağlı tüm veriler ve fotoğraflar kalıcı olarak silinecektir.</p>
                                                 </div>
                                                 <div class="modal-footer border-top">
                                                     <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>

@@ -25,20 +25,46 @@ public sealed class IlanlarController(
         [FromQuery] Guid? kategoriId,
         [FromQuery] string? q,
         [FromQuery] int sayfa = 1,
+        [FromQuery] string? durum = null,
+        [FromQuery] bool kayipBuluntu = false,
         CancellationToken ct = default)
     {
+        var normalizedDurum = durum?.Trim() switch
+        {
+            var d when string.Equals(d, "Aktif", StringComparison.OrdinalIgnoreCase) => "Aktif",
+            var d when string.Equals(d, "Cozuldu", StringComparison.OrdinalIgnoreCase) => "Cozuldu",
+            _ => null
+        };
+
+        var effectiveTur = kayipBuluntu ? null : tur;
+
         try
         {
-            var paged = await listingService.GetListingsAsync(tur, kategoriId, q, sayfa, 12, GetCurrentUserId(), ct);
-            var categories = await listingService.GetCategoriesAsync(tur, ct);
+            var paged = await listingService.GetListingsAsync(
+                effectiveTur,
+                kategoriId,
+                q,
+                sayfa,
+                12,
+                GetCurrentUserId(),
+                lostFoundOnly: kayipBuluntu,
+                durum: normalizedDurum,
+                ct);
+            var categories = await listingService.GetCategoriesAsync(effectiveTur, ct);
+            if (kayipBuluntu)
+            {
+                categories = categories.Where(c => c.Tur is "Kayip" or "Buluntu").ToList();
+            }
 
             var vm = new ListingListViewModel
             {
                 PagedListings = paged,
                 Categories = categories,
-                SelectedTur = tur,
+                SelectedTur = effectiveTur,
                 SelectedKategoriId = kategoriId,
-                SearchQuery = q
+                SearchQuery = q,
+                SelectedDurum = normalizedDurum,
+                LostFoundOnly = kayipBuluntu
             };
 
             return View(vm);
@@ -51,9 +77,11 @@ public sealed class IlanlarController(
             {
                 ErrorMessage = "İlanlar yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
                 RetryPage = sayfa,
-                SelectedTur = tur,
+                SelectedTur = effectiveTur,
                 SelectedKategoriId = kategoriId,
-                SearchQuery = q
+                SearchQuery = q,
+                SelectedDurum = normalizedDurum,
+                LostFoundOnly = kayipBuluntu
             });
         }
     }
@@ -103,7 +131,8 @@ public sealed class IlanlarController(
                 SelectedTur = normalizedTur,
                 TotalCount = allUserListings.Count,
                 SocialCount = allUserListings.Count(x => x.Tur == "Sosyal"),
-                LostFoundCount = allUserListings.Count(x => x.Tur is "Kayip" or "Buluntu")
+                LostFoundCount = allUserListings.Count(x => x.Tur is "Kayip" or "Buluntu"),
+                SolvedCount = allUserListings.Count(x => x.Durum == "Cozuldu")
             };
 
             return View(vm);
@@ -147,6 +176,8 @@ public sealed class IlanlarController(
     // POST: /Ilanlar/Yeni
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(ListingPhotoFiles.MaxRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ListingPhotoFiles.MaxRequestBytes)]
     public async Task<IActionResult> Yeni(ListingFormViewModel model, CancellationToken ct = default)
     {
         var userId = GetCurrentUserId();
@@ -156,6 +187,7 @@ public sealed class IlanlarController(
         }
 
         var bulusmaTarihi = ValidateAndConvertMeetingDate(model);
+        await ValidateUploadedPhotoAsync(model.Fotograf, model.Tur, ct);
 
         if (!ModelState.IsValid)
         {
@@ -175,14 +207,34 @@ public sealed class IlanlarController(
         var userEmail = User.FindFirstValue(ClaimTypes.Email) ?? "ogrenci@ankara.edu.tr";
 
         var result = await listingService.CreateListingAsync(request, userId.Value, userName, userEmail, ct);
-        if (!result.Success)
+        if (!result.Success || !result.ListingId.HasValue)
         {
             ModelState.AddModelError(string.Empty, result.ErrorMessage ?? "İlan veritabanına kaydedilemedi.");
             model.Categories = await SafeGetCategoriesAsync(null, ct);
             return View(model);
         }
 
-        TempData["SuccessMessage"] = "İlanınız başarıyla yayınlandı!";
+        if (model.Fotograf is not null)
+        {
+            var photoResult = await listingService.SaveListingPhotoAsync(
+                result.ListingId.Value,
+                model.Fotograf,
+                userId.Value,
+                replaceExisting: false,
+                ct);
+
+            if (!photoResult.Success)
+            {
+                await listingService.DeleteListingAsync(result.ListingId.Value, userId.Value, false, CancellationToken.None);
+                ModelState.AddModelError(nameof(model.Fotograf), photoResult.ErrorMessage ?? "Fotoğraf yüklenemedi.");
+                model.Categories = await SafeGetCategoriesAsync(null, ct);
+                return View(model);
+            }
+        }
+
+        TempData["SuccessMessage"] = model.Fotograf is not null
+            ? "İlanınız ve fotoğrafı başarıyla yayınlandı!"
+            : "İlanınız başarıyla yayınlandı!";
         return RedirectToAction(nameof(Detay), new { id = result.ListingId });
     }
 
@@ -215,11 +267,13 @@ public sealed class IlanlarController(
             Baslik = listing.Baslik,
             Aciklama = listing.Aciklama,
             Tur = listing.Tur,
+            Durum = listing.Durum,
             KategoriId = listing.KategoriId,
             Yer = listing.Yer,
             BulusmaZamani = localMeeting,
             BulusmaTarihiGun = localMeeting?.Date,
             BulusmaSaati = localMeeting?.TimeOfDay,
+            MevcutFotografUrl = listing.Fotograflar.FirstOrDefault(),
             Categories = categories
         };
 
@@ -229,6 +283,8 @@ public sealed class IlanlarController(
     // POST: /Ilanlar/Duzenle/{id}
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(ListingPhotoFiles.MaxRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ListingPhotoFiles.MaxRequestBytes)]
     public async Task<IActionResult> Duzenle(Guid id, ListingEditViewModel model, CancellationToken ct = default)
     {
         var userId = GetCurrentUserId();
@@ -253,7 +309,10 @@ public sealed class IlanlarController(
             model.Tur = existing.Tur;
         }
 
+        model.MevcutFotografUrl = existing.Fotograflar.FirstOrDefault();
+
         var bulusmaTarihi = ValidateAndConvertMeetingDate(model);
+        await ValidateUploadedPhotoAsync(model.Fotograf, model.Tur, ct);
 
         if (!ModelState.IsValid)
         {
@@ -289,7 +348,124 @@ public sealed class IlanlarController(
             return View(model);
         }
 
+        if (existing.Tur is "Kayip" or "Buluntu" &&
+            !string.IsNullOrWhiteSpace(model.Durum) &&
+            model.Durum is "Aktif" or "Cozuldu" &&
+            !string.Equals(model.Durum, existing.Durum, StringComparison.Ordinal))
+        {
+            var statusRes = await listingService.UpdateListingStatusAsync(id, model.Durum, userId.Value, ct);
+            if (!statusRes.Success)
+            {
+                ModelState.AddModelError(nameof(model.Durum), statusRes.ErrorMessage ?? "İlan durumu güncellenemedi.");
+                model.Id = id;
+                model.Categories = await SafeGetCategoriesAsync(null, ct);
+                return View(model);
+            }
+        }
+
+        if (model.Fotograf is not null)
+        {
+            var photoRes = await listingService.SaveListingPhotoAsync(id, model.Fotograf, userId.Value, replaceExisting: true, ct);
+            if (!photoRes.Success)
+            {
+                ModelState.AddModelError(nameof(model.Fotograf), photoRes.ErrorMessage ?? "Fotoğraf güncellenemedi.");
+                model.Id = id;
+                model.Categories = await SafeGetCategoriesAsync(null, ct);
+                return View(model);
+            }
+        }
+        else if (model.FotografiKaldir && existing.Fotograflar.Count > 0)
+        {
+            var delPhotoRes = await listingService.DeleteListingPhotoAsync(id, userId.Value, ct);
+            if (!delPhotoRes.Success)
+            {
+                ModelState.AddModelError(nameof(model.Fotograf), delPhotoRes.ErrorMessage ?? "Fotoğraf kaldırılamadı.");
+                model.Id = id;
+                model.Categories = await SafeGetCategoriesAsync(null, ct);
+                return View(model);
+            }
+        }
+
         TempData["SuccessMessage"] = "İlan bilgileri başarıyla güncellendi.";
+        return RedirectToAction(nameof(Detay), new { id });
+    }
+
+    // POST: /Ilanlar/DurumGuncelle/{id}
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DurumGuncelle(
+        Guid id,
+        [FromForm] string durum,
+        [FromForm] string? returnAction = null,
+        CancellationToken ct = default)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue || userId.Value == Guid.Empty)
+        {
+            return Challenge();
+        }
+
+        var result = await listingService.UpdateListingStatusAsync(id, durum, userId.Value, ct);
+        if (result.IsNotFound)
+        {
+            return NotFound();
+        }
+
+        if (result.IsForbidden)
+        {
+            return Forbid();
+        }
+
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "İlan durumu güncellenemedi.";
+        }
+        else
+        {
+            TempData["SuccessMessage"] = string.Equals(durum?.Trim(), "Cozuldu", StringComparison.OrdinalIgnoreCase)
+                ? "İlan 'Çözüldü (Sahibine Ulaştı)' olarak işaretlendi!"
+                : "İlan tekrar 'Aktif' durumuna alındı.";
+        }
+
+        if (string.Equals(returnAction, nameof(Benim), StringComparison.OrdinalIgnoreCase))
+        {
+            return RedirectToAction(nameof(Benim));
+        }
+
+        return RedirectToAction(nameof(Detay), new { id });
+    }
+
+    // POST: /Ilanlar/FotografSil/{id}
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> FotografSil(Guid id, CancellationToken ct = default)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue || userId.Value == Guid.Empty)
+        {
+            return Challenge();
+        }
+
+        var result = await listingService.DeleteListingPhotoAsync(id, userId.Value, ct);
+        if (result.IsNotFound)
+        {
+            return NotFound();
+        }
+
+        if (result.IsForbidden)
+        {
+            return Forbid();
+        }
+
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "Fotoğraf silinemedi.";
+        }
+        else
+        {
+            TempData["SuccessMessage"] = "İlan fotoğrafı başarıyla kaldırıldı.";
+        }
+
         return RedirectToAction(nameof(Detay), new { id });
     }
 
@@ -388,6 +564,46 @@ public sealed class IlanlarController(
     {
         var items = await SafeGetCategoriesAsync(tur, ct);
         return Json(items);
+    }
+
+    private async Task ValidateUploadedPhotoAsync(IFormFile? file, string? tur, CancellationToken ct)
+    {
+        if (file is null)
+        {
+            return;
+        }
+
+        var hasExistingPhotoError = ModelState.TryGetValue(nameof(ListingFormViewModel.Fotograf), out var entry) && entry.Errors.Count > 0;
+        if (hasExistingPhotoError)
+        {
+            return;
+        }
+
+        var trimmedTur = tur?.Trim() ?? string.Empty;
+        if (trimmedTur is not ("Kayip" or "Buluntu"))
+        {
+            ModelState.AddModelError(nameof(ListingFormViewModel.Fotograf), "Fotoğraf yalnızca kayıp ve buluntu ilanlarına eklenebilir.");
+            return;
+        }
+
+        if (file.Length <= 0)
+        {
+            ModelState.AddModelError(nameof(ListingFormViewModel.Fotograf), "Seçilen fotoğraf dosyası boş olamaz.");
+            return;
+        }
+
+        if (file.Length > ListingPhotoFiles.MaxBytes)
+        {
+            ModelState.AddModelError(nameof(ListingFormViewModel.Fotograf), "Fotoğraf boyutu en fazla 5 MB olabilir.");
+            return;
+        }
+
+        await using var stream = file.OpenReadStream();
+        var extension = await ListingPhotoFiles.ReadExtensionAsync(stream, file.FileName, file.ContentType, ct);
+        if (extension is null)
+        {
+            ModelState.AddModelError(nameof(ListingFormViewModel.Fotograf), "Geçerli bir JPEG (.jpg/.jpeg), PNG (.png) veya WebP (.webp) fotoğrafı yükleyin.");
+        }
     }
 
     private DateTimeOffset? ValidateAndConvertMeetingDate(ListingFormViewModel model)

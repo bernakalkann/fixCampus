@@ -1,0 +1,125 @@
+<script>
+    (function () {
+        const MAX_BYTES = 5 * 1024 * 1024;
+        const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+        const ALLOWED_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
+
+        function initPhotoUpload() {
+            const fileInput = document.getElementById('fotografInput');
+            const previewBox = document.getElementById('photoPreviewContainer');
+            const previewImg = document.getElementById('photoPreviewImg');
+            const previewMeta = document.getElementById('photoPreviewMeta');
+            const clearBtn = document.getElementById('clearPhotoBtn');
+            const removeExistingCheck = document.getElementById('fotografiKaldirCheck');
+            const existingPhotoWrap = document.getElementById('existingPhotoWrap');
+            const errorSpan = document.querySelector('[data-valmsg-for="Fotograf"]');
+
+            if (!fileInput) return;
+
+            let objectUrl = null;
+
+            function revokePreviewUrl() {
+                if (objectUrl) {
+                    URL.revokeObjectURL(objectUrl);
+                    objectUrl = null;
+                }
+            }
+
+            function setPhotoError(msg) {
+                if (!errorSpan) return;
+                errorSpan.textContent = msg || '';
+                if (msg) {
+                    errorSpan.classList.remove('field-validation-valid');
+                    errorSpan.classList.add('field-validation-error');
+                } else {
+                    errorSpan.classList.remove('field-validation-error');
+                    errorSpan.classList.add('field-validation-valid');
+                }
+            }
+
+            function hidePreview() {
+                revokePreviewUrl();
+                if (previewBox) previewBox.style.display = 'none';
+                if (previewImg) previewImg.removeAttribute('src');
+                if (previewMeta) previewMeta.textContent = '';
+            }
+
+            window.fixCampusResetPhotoUpload = function () {
+                fileInput.value = '';
+                hidePreview();
+                setPhotoError('');
+            };
+
+            fileInput.addEventListener('change', function () {
+                hidePreview();
+                setPhotoError('');
+
+                const files = fileInput.files;
+                if (!files || files.length === 0) return;
+
+                if (files.length > 1) {
+                    setPhotoError('Yalnızca tek bir fotoğraf seçebilirsiniz.');
+                    fileInput.value = '';
+                    return;
+                }
+
+                const file = files[0];
+                const lowerName = (file.name || '').toLowerCase();
+                const hasAllowedExt = ALLOWED_EXTS.some(ext => lowerName.endsWith(ext));
+                const hasAllowedMime = !file.type || ALLOWED_TYPES.includes(file.type.toLowerCase());
+
+                if (!hasAllowedExt || !hasAllowedMime) {
+                    setPhotoError('Yalnızca JPEG (.jpg/.jpeg), PNG (.png) veya WebP (.webp) biçiminde fotoğraf yüklenebilir.');
+                    fileInput.value = '';
+                    return;
+                }
+
+                if (file.size <= 0) {
+                    setPhotoError('Seçilen fotoğraf dosyası boş olamaz.');
+                    fileInput.value = '';
+                    return;
+                }
+
+                if (file.size > MAX_BYTES) {
+                    setPhotoError('Fotoğraf boyutu en fazla 5 MB olabilir.');
+                    fileInput.value = '';
+                    return;
+                }
+
+                if (removeExistingCheck) {
+                    removeExistingCheck.checked = false;
+                    if (existingPhotoWrap) existingPhotoWrap.style.opacity = '1';
+                }
+
+                objectUrl = URL.createObjectURL(file);
+                if (previewImg) previewImg.src = objectUrl;
+                if (previewMeta) {
+                    const sizeKb = (file.size / 1024).toFixed(1);
+                    const sizeText = file.size >= 1024 * 1024
+                        ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+                        : `${sizeKb} KB`;
+                    previewMeta.textContent = `${file.name} (${sizeText})`;
+                }
+                if (previewBox) previewBox.style.display = '';
+            });
+
+            if (clearBtn) {
+                clearBtn.addEventListener('click', function () {
+                    window.fixCampusResetPhotoUpload();
+                });
+            }
+
+            if (removeExistingCheck && existingPhotoWrap) {
+                removeExistingCheck.addEventListener('change', function () {
+                    existingPhotoWrap.style.opacity = this.checked ? '0.45' : '1';
+                });
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initPhotoUpload);
+        } else {
+            initPhotoUpload();
+        }
+    })();
+</script>
