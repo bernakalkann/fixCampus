@@ -149,6 +149,47 @@ public sealed class IlanlarController(
         }
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> Cozuldu(Guid id, string? tur, bool detay, CancellationToken ct) =>
+        SetLostFoundStatus(id, tur, detay, true, ct);
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> Aktif(Guid id, string? tur, bool detay, CancellationToken ct) =>
+        SetLostFoundStatus(id, tur, detay, false, ct);
+
+    private async Task<IActionResult> SetLostFoundStatus(Guid id, string? tur, bool detay, bool resolved, CancellationToken ct)
+    {
+        var ownerId = GetCurrentUserId();
+        if (!ownerId.HasValue || ownerId.Value == Guid.Empty) return Challenge();
+
+        try
+        {
+            var result = await listingService.SetLostFoundStatusAsync(id, ownerId.Value, resolved, ct);
+            if (result.IsNotFound) return NotFound();
+            if (result.IsForbidden) return Forbid();
+            TempData[result.Success ? "ResolveSuccess" : "ResolveError"] =
+                result.Success
+                    ? (resolved ? "İlan çözüldü olarak işaretlendi." : "İlan yeniden aktif edildi.")
+                    : result.ErrorMessage;
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            logger.LogWarning(ex, "İlan durumu eşzamanlı olarak değişti: {ListingId}", id);
+            TempData["ResolveError"] = "İlan değişti. Güncel durumu kontrol edip tekrar deneyin.";
+        }
+        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        {
+            logger.LogError(ex, "İlan durumu kaydedilemedi: {ListingId}", id);
+            TempData["ResolveError"] = "İlan durumu kaydedilemedi. Tekrar deneyin.";
+        }
+
+        return detay
+            ? RedirectToAction(nameof(Detay), new { id })
+            : RedirectToAction(nameof(Benim), new { tur });
+    }
+
     // GET: /Ilanlar/Yeni
     [HttpGet]
     public async Task<IActionResult> Yeni([FromQuery] string? tur = "Sosyal", CancellationToken ct = default)

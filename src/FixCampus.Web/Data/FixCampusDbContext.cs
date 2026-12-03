@@ -52,7 +52,7 @@ public class FixCampusDbContext(DbContextOptions<FixCampusDbContext> options) : 
             b.Property<string>("Tur").HasColumnType("character varying(20)").HasMaxLength(20).IsRequired();
             b.Property<string>("Yer").HasColumnType("character varying(200)").HasMaxLength(200).IsRequired();
             b.Property<DateTimeOffset?>("BulusmaTarihi").HasColumnType("timestamp with time zone");
-            b.Property<string>("Durum").HasColumnType("character varying(20)").HasMaxLength(20).IsRequired();
+            b.Property<string>("Durum").HasColumnType("character varying(20)").HasMaxLength(20).IsRequired().IsConcurrencyToken();
             b.Property<DateTimeOffset>("OlusturulmaTarihi").HasColumnType("timestamp with time zone").IsRequired();
             b.HasKey("Id");
             b.HasIndex("SahipId");
@@ -129,3 +129,4 @@ public class FixCampusDbContext(DbContextOptions<FixCampusDbContext> options) : 
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+

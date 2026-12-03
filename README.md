@@ -250,6 +250,16 @@ dotnet run --project tests/FixCampus.LiveChecks -- http://127.0.0.1:5168
 [Android canlı test gözlemleri ve geri bildirim düzeltmeleri](docs/hafta-05-android-canli-test.md)
 iki depoda birlikte tutulur. Türkçe karakterlerin klavyeden girilmesi cihazda yeniden kontrol edilmelidir.
 
+## Hafta 6 — Kayıp-buluntu etiketleri ve ilan durumu (Berna Kalkan)
+
+İlan sahibi, **İlanlarım** sayfasından veya ilan detayından aktif Kayıp veya Buluntu ilanını
+**Çözüldü olarak işaretle** işlemiyle kapatabilir. Çözülen ilan listelerde
+görünür kalır ve “Çözüldü” etiketi alır. İlan sahibi **Yeniden aktif et**
+işlemiyle ilanı geri açabilir. İki işlem de onay gerektirir. Flutter bu işlemleri
+`PUT /api/ilanlar/{id}/cozuldu` ve `PUT /api/ilanlar/{id}/aktif` üzerinden
+yapar. API, başarıda güncel ilanı döndürür ve aynı isteğin tekrarlanmasını
+destekler.
+
 ## Hafta 6 — İlan fotoğrafı API’si (Zülfikar Durak)
 
 Kayıp ve buluntu ilanlarına JPEG, PNG veya WebP biçiminde **tek fotoğraf**
@@ -283,6 +293,6 @@ dağıtımda `Supabase__StorageSecretKey` ortam değişkenine ekleyin.
   - Fotoğraflar `GET /Ilanlar/{id}/Fotograf` ucu üzerinden yalnızca oturum açmış web kullanıcılarına güvenli biçimde sunulur.
 - **Kayıp-Buluntu Etiketleri & Çözüldü Durumu:**
   - İlan kartlarında ve detay sayfasında net **Kayıp Eşya (Aranıyor)**, **Buluntu Eşya (Sahibini Bekliyor)** ve **Çözüldü** durum rozetleri.
-  - İlan sahibinin kayıp/buluntu ilanını detay veya İlanlarım sayfasından tek tıkla **Çözüldü Olarak İşaretle / Yeniden Aktif Et** (`POST /Ilanlar/DurumGuncelle/{id}`) aksiyonu.
+  - İlan sahibinin kayıp/buluntu ilanını detay veya İlanlarım sayfasından onaylı biçimde **Çözüldü olarak işaretle / Yeniden aktif et** (`POST /Ilanlar/Cozuldu/{id}` & `POST /Ilanlar/Aktif/{id}`) aksiyonu.
   - `/Ilanlar` üzerinde birleşik **Kayıp & Buluntu** (`kayipBuluntu=true`) ve **Durum (`Aktif` / `Cozuldu`)** filtreleri.
 - Ayrıntılı belge: [Hafta 6 — Kayıp-Buluntu Etiketleri, Çözüldü Durumu ve Tek Fotoğraf](docs/hafta-06-kayip-buluntu-fotograf.md).

@@ -268,6 +268,38 @@ saveRequest.BulusmaTarihi = new DateTimeOffset(2030, 1, 1, 12, 0, 0, TimeSpan.Fr
 var socialCreated = (CreatedAtActionResult)await Listings(userId).Create(saveRequest, default);
 var socialSaved = (ListingResponse)socialCreated.Value!;
 db.ChangeTracker.Clear();
+Require(await Listings(otherId).Resolve(saved.Id, default) is ObjectResult { StatusCode: 403 },
+    "İlan sahibi dışındaki kullanıcı ilanı çözüldü olarak işaretledi.");
+Require(await Listings(userId).Resolve(socialSaved.Id, default) is ConflictObjectResult &&
+    await Listings(userId).Resolve(missingId, default) is NotFoundObjectResult,
+    "Sosyal veya bulunmayan ilan için çözüldü işlemi kabul edildi.");
+for (var attempt = 0; attempt < 2; attempt++)
+    Require(await Listings(userId).Resolve(saved.Id, default) is OkObjectResult
+        { Value: ListingResponse { Durum: "Cozuldu", Tur: "Kayip" } },
+        "Kayıp ilanı çözülemedi veya tekrarlanan işlem başarısız oldu.");
+Require(await Listings(otherId).Get(saved.Id, default) is OkObjectResult
+    { Value: ListingResponse { Durum: "Cozuldu" } },
+    "Çözülen ilan görünmüyor veya durum kalıcı değil.");
+Require(await Listings(userId).Update(saved.Id, saveRequest, default) is ObjectResult
+    { Value: ValidationProblemDetails { Status: 400 } },
+    "Çözülen kayıp ilanı sosyal ilana dönüştürüldü.");
+Require(await Listings(otherId).Reopen(saved.Id, default) is ObjectResult { StatusCode: 403 } &&
+    await Listings(userId).Reopen(socialSaved.Id, default) is ConflictObjectResult &&
+    await Listings(userId).Reopen(missingId, default) is NotFoundObjectResult,
+    "Yeniden açma işleminde sahiplik, tür veya erişim kısıtı uygulanmadı.");
+var statusPhoto = new IlanFotografi { IlanId = saved.Id };
+statusPhoto.DosyaYolu = ListingPhotoFiles.Key(saved.Id, statusPhoto.Id, ".png");
+db.IlanFotograflari.Add(statusPhoto);
+await db.SaveChangesAsync();
+for (var attempt = 0; attempt < 2; attempt++)
+    Require(await Listings(userId).Reopen(saved.Id, default) is OkObjectResult
+        { Value: ListingResponse { Durum: "Aktif" } reopened } &&
+        reopened.FotografUrl == ListingPhotoFiles.Url(saved.Id),
+        "İlan yeniden açılamadı veya güncel fotoğraf bağlantısı dönmedi.");
+db.IlanFotograflari.Remove(statusPhoto);
+await db.SaveChangesAsync();
+Console.WriteLine("PASS: ilan durumu, sahiplik, tekrar istek, tür kısıtı ve fotoğraf URL'si.");
+
 Require((await db.Ilanlar.SingleAsync(x => x.Id == socialSaved.Id)).BulusmaTarihi ==
     saveRequest.BulusmaTarihi.Value.ToUniversalTime(), "Tarih UTC olarak kaydedilmedi.");
 Require(await Listings(otherId).Join(saved.Id, default) is ConflictObjectResult,

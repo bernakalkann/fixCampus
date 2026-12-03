@@ -6,6 +6,8 @@ using FixCampus.Web.Models;
 using FixCampus.Web.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 internal static class MyListingsChecks
@@ -51,16 +53,43 @@ internal static class MyListingsChecks
         var search=(ListingListViewModel)((ViewResult)await c.Index("Sosyal",category,"kütüphane",3)).Model!;
         Check(c.Response.StatusCode==503 && search.ErrorMessage!=null && search.SelectedTur=="Sosyal" &&
             search.SelectedKategoriId==category && search.SearchQuery=="kütüphane" && search.RetryPage==3,
-            "Arama hatası 503 dönmeli ve yeniden deneme filtrelerini korumalı.");        Console.WriteLine("PASS: gerçek İlanlarım controller akışı, iki oturum kimliği, sahte userId, filtre/sayaç, boş sonuç ve 503 hata durumu.");
+            "Arama hatası 503 dönmeli ve yeniden deneme filtrelerini korumalı.");        var listingId = rows[1].Id;
+        foreach (var error in new Exception[] { new DbUpdateConcurrencyException(), new DbUpdateException(), new InvalidOperationException() })
+        {
+            probe.ChangeStatus = (_, _, _) => throw error;
+            c = Controller(first);
+            c.TempData = new TempDataDictionary(c.HttpContext, new EmptyTempDataProvider());
+            Check(await c.Cozuldu(listingId, "Kayip", true, default) is RedirectToActionResult
+                { ActionName: nameof(IlanlarController.Detay) } && c.TempData["ResolveError"] is string,
+                "Durum kaydetme hatası detay sayfasında gösterilmedi.");
+        }
+        probe.ChangeStatus = (id, owner, resolved) =>
+            new ListingOperationResult(id == listingId && owner == first && !resolved);
+        c = Controller(first);
+        c.TempData = new TempDataDictionary(c.HttpContext, new EmptyTempDataProvider());
+        Check(await c.Aktif(listingId, "Kayip", false, default) is RedirectToActionResult
+            { ActionName: nameof(IlanlarController.Benim) } redirect &&
+            Equals(redirect.RouteValues?["tur"], "Kayip") && c.TempData["ResolveSuccess"] is string,
+            "Yeniden açma işleminden sonra aktif filtre veya başarı mesajı kayboldu.");
+        Console.WriteLine("PASS: ilan durumu kaydetme hatalarında geri dönüş ve yeniden açma.");
+        Console.WriteLine("PASS: gerçek İlanlarım controller akışı, iki oturum kimliği, sahte userId, filtre/sayaç, boş sonuç ve 503 hata durumu.");
+    }
+    private sealed class EmptyTempDataProvider : ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values) { }
     }
 }
 public class MyListingsServiceProbe : DispatchProxy
 {
     public Func<Guid,IReadOnlyList<ListingSummaryResponse>> Read { get; set; } = null!;
+    public Func<Guid, Guid, bool, ListingOperationResult> ChangeStatus { get; set; } = null!;
     protected override object? Invoke(MethodInfo? method,object?[]? args) => method?.Name switch
     {
         "GetUserListingsAsync" => Task.FromResult(Read((Guid)args![0]!)),
         "GetListingsAsync" => throw new TimeoutException(),
+        nameof(IListingService.SetLostFoundStatusAsync) =>
+            Task.FromResult(ChangeStatus((Guid)args![0]!, (Guid)args[1]!, (bool)args[2]!)),
         _ => throw new NotSupportedException(method?.Name)
     };
 }

@@ -28,6 +28,7 @@ public interface IListingService
     Task<ListingOperationResult> CreateListingAsync(CreateListingRequest request, Guid userId, string userDisplayName, string userEmail, CancellationToken ct = default);
     Task<ListingOperationResult> UpdateListingAsync(Guid id, UpdateListingRequest request, Guid currentUserId, bool isAdmin, CancellationToken ct = default);
     Task<ListingOperationResult> DeleteListingAsync(Guid id, Guid currentUserId, bool isAdmin, CancellationToken ct = default);
+    Task<ListingOperationResult> SetLostFoundStatusAsync(Guid id, Guid ownerId, bool resolved, CancellationToken ct = default);
     Task<ListingOperationResult> UpdateListingStatusAsync(Guid id, string yeniDurum, Guid currentUserId, CancellationToken ct = default)
         => throw new NotSupportedException(nameof(UpdateListingStatusAsync));
     Task<ListingOperationResult> SaveListingPhotoAsync(Guid listingId, IFormFile file, Guid currentUserId, bool replaceExisting = false, CancellationToken ct = default)
@@ -326,6 +327,9 @@ public sealed class ListingService(
             }
 
             var effectiveTur = string.IsNullOrWhiteSpace(request.Tur) ? ilan.Tur : request.Tur.Trim();
+            if (ilan.Durum == "Cozuldu" && effectiveTur == "Sosyal")
+                return new ListingOperationResult(false, LostFoundStatus.InvalidTypeMessage);
+
             var validation = await validator.ValidateUpdateAsync(request with { Tur = effectiveTur }, ilan.Tur, ct);
             if (!validation.IsValid)
             {
@@ -393,55 +397,38 @@ public sealed class ListingService(
         }
     }
 
+    public async Task<ListingOperationResult> SetLostFoundStatusAsync(Guid id, Guid ownerId, bool resolved, CancellationToken ct = default)
+    {
+        return (await LostFoundStatus.SetAsync(db, id, ownerId, resolved, ct)) switch
+        {
+            LostFoundStatusResult.Success => new ListingOperationResult(true, ListingId: id),
+            LostFoundStatusResult.Forbidden => new ListingOperationResult(false, IsForbidden: true),
+            LostFoundStatusResult.NotFound => new ListingOperationResult(false, IsNotFound: true),
+            _ => new ListingOperationResult(false, resolved ? LostFoundStatus.IneligibleMessage : LostFoundStatus.ReopenIneligibleMessage)
+        };
+    }
+
     public async Task<ListingOperationResult> UpdateListingStatusAsync(
         Guid id,
         string yeniDurum,
         Guid currentUserId,
         CancellationToken ct = default)
     {
-        var normalizedDurum = yeniDurum?.Trim() switch
+        var resolved = yeniDurum?.Trim() switch
         {
-            var d when string.Equals(d, "Aktif", StringComparison.OrdinalIgnoreCase) => "Aktif",
-            var d when string.Equals(d, "Cozuldu", StringComparison.OrdinalIgnoreCase) => "Cozuldu",
+            var d when string.Equals(d, "Cozuldu", StringComparison.OrdinalIgnoreCase) => (bool?)true,
+            var d when string.Equals(d, "Aktif", StringComparison.OrdinalIgnoreCase) => false,
             _ => null
         };
 
-        if (normalizedDurum is null)
+        if (!resolved.HasValue)
         {
             return new ListingOperationResult(false, "Geçersiz ilan durumu. Yalnızca 'Aktif' veya 'Çözüldü' seçilebilir.");
         }
 
         try
         {
-            var ilan = await db.Ilanlar
-                .Where(i => i.Id == id && i.Durum != "Gizli")
-                .FirstOrDefaultAsync(ct);
-
-            if (ilan is null)
-            {
-                return new ListingOperationResult(false, "İlan bulunamadı.", IsNotFound: true);
-            }
-
-            if (ilan.SahipId != currentUserId)
-            {
-                return new ListingOperationResult(
-                    false,
-                    "Bu ilanın durumunu yalnızca ilan sahibi güncelleyebilir (403 Forbidden).",
-                    IsForbidden: true);
-            }
-
-            if (ilan.Tur is not ("Kayip" or "Buluntu"))
-            {
-                return new ListingOperationResult(false, "Çözüldü durumu yalnızca kayıp ve buluntu ilanları için kullanılabilir.");
-            }
-
-            if (ilan.Durum != normalizedDurum)
-            {
-                ilan.Durum = normalizedDurum;
-                await db.SaveChangesAsync(ct);
-            }
-
-            return new ListingOperationResult(true, ListingId: ilan.Id);
+            return await SetLostFoundStatusAsync(id, currentUserId, resolved.Value, ct);
         }
         catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
         {

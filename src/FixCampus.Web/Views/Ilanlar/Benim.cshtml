@@ -19,6 +19,15 @@
         </div>
     </div>
 
+    @if (TempData["ResolveSuccess"] is string resolveSuccess)
+    {
+        <div class="alert alert-success" role="status">@resolveSuccess</div>
+    }
+    @if (TempData["ResolveError"] is string resolveError)
+    {
+        <div class="alert alert-danger" role="alert">@resolveError</div>
+    }
+
     @if (Model.ErrorMessage is not null)
     {
         <partial name="_ListingLoadError" model="@(new FixCampus.Web.Models.ListingLoadErrorViewModel(Model.ErrorMessage, "Benim", Model.SelectedTur))" />
@@ -214,14 +223,17 @@
                                 </td>
                                 <td class="text-end pe-4">
                                     <div class="d-inline-flex align-items-center gap-1">
-                                        @if (item.Tur is "Kayip" or "Buluntu")
+                                        @if ((item.Tur is "Kayip" or "Buluntu") && (item.Durum is "Aktif" or "Cozuldu"))
                                         {
-                                            <form asp-action="DurumGuncelle" asp-route-id="@item.Id" method="post" class="d-inline">
+                                            var isActive = item.Durum == "Aktif";
+                                            var action = isActive ? "Cozuldu" : "Aktif";
+                                            var label = isActive ? "Çözüldü olarak işaretle" : "Yeniden aktif et";
+                                            var confirmation = isActive ? "İlan çözüldü olarak işaretlensin mi?" : "İlan yeniden aktif edilsin mi?";
+                                            <form action="@Url.Action(action, "Ilanlar", new { id = item.Id, tur = Model.SelectedTur })" method="post" class="d-inline"
+                                                  data-confirm="@confirmation" onsubmit="return window.confirm(this.dataset.confirm);">
                                                 @Html.AntiForgeryToken()
-                                                <input type="hidden" name="durum" value="@(item.Durum == "Cozuldu" ? "Aktif" : "Cozuldu")" />
-                                                <input type="hidden" name="returnAction" value="Benim" />
-                                                <button type="submit" class="btn btn-sm @(item.Durum == "Cozuldu" ? "btn-outline-secondary" : "btn-outline-success")" title="@(item.Durum == "Cozuldu" ? "Yeniden Aktif Et" : "Çözüldü Olarak İşaretle")">
-                                                    <i class="bi @(item.Durum == "Cozuldu" ? "bi-arrow-counterclockwise" : "bi-check2-all")"></i>
+                                                <button type="submit" class="btn btn-sm @(isActive ? "btn-outline-success" : "btn-outline-secondary")" title="@label">
+                                                    <i class="bi @(isActive ? "bi-check2-all" : "bi-arrow-counterclockwise") me-1"></i>@(isActive ? "Çözüldü" : "Aktif Et")
                                                 </button>
                                             </form>
                                         }

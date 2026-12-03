@@ -29,6 +29,20 @@
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
                 </div>
             }
+            @if (TempData["ResolveSuccess"] is string resolveSuccess)
+            {
+                <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm mb-3" role="status">
+                    <i class="bi bi-check-circle-fill me-2"></i>@resolveSuccess
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
+                </div>
+            }
+            @if (TempData["ResolveError"] is string resolveError)
+            {
+                <div class="alert alert-danger alert-dismissible fade show rounded-4 shadow-sm mb-3" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>@resolveError
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
+                </div>
+            }
 
             <!-- Ana Kart -->
             <div class="card border rounded-4 shadow-sm bg-white p-4 p-md-5 mb-4">
@@ -179,26 +193,27 @@
                             </div>
                         </div>
                         <div class="flex-shrink-0">
-                            @if (Model.Durum == "Cozuldu")
-                            {
-                                <form asp-action="DurumGuncelle" asp-route-id="@Model.Id" method="post" class="d-inline">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="durum" value="Aktif" />
-                                    <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-4 fw-semibold">
-                                        <i class="bi bi-arrow-counterclockwise me-1"></i> Yeniden Aktif Et
-                                    </button>
-                                </form>
+                            @{
+                                var isStatusActive = Model.Durum == "Aktif";
+                                var statusAction = isStatusActive ? "Cozuldu" : "Aktif";
+                                var statusConfirmation = isStatusActive ? "İlan çözüldü olarak işaretlensin mi?" : "İlan yeniden aktif edilsin mi?";
                             }
-                            else
-                            {
-                                <form asp-action="DurumGuncelle" asp-route-id="@Model.Id" method="post" class="d-inline">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="durum" value="Cozuldu" />
+                            <form action="@Url.Action(statusAction, "Ilanlar", new { id = Model.Id, detay = true })" method="post" class="d-inline"
+                                  data-confirm="@statusConfirmation" onsubmit="return window.confirm(this.dataset.confirm);">
+                                @Html.AntiForgeryToken()
+                                @if (isStatusActive)
+                                {
                                     <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-semibold">
-                                        <i class="bi bi-check2-all me-1"></i> Çözüldü Olarak İşaretle
+                                        <i class="bi bi-check2-all me-1"></i> Çözüldü olarak işaretle
                                     </button>
-                                </form>
-                            }
+                                }
+                                else
+                                {
+                                    <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-4 fw-semibold">
+                                        <i class="bi bi-arrow-counterclockwise me-1"></i> Yeniden aktif et
+                                    </button>
+                                }
+                            </form>
                         </div>
                     </div>
                 }
@@ -298,7 +313,7 @@
                                     @(Model.IsOwner ? "Bu ilanın sahibisiniz." : "Yönetici yetkisi ile görüntülüyorsunuz.")
                                 </span>
                             </div>
-                            <div class="d-flex gap-2">
+                            <div class="d-flex flex-wrap gap-2">
                                 <a asp-action="Duzenle" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-dark px-3 rounded-pill">
                                     <i class="bi bi-pencil me-1"></i> @(Model.Tur is "Kayip" or "Buluntu" && (Model.Fotograflar == null || !Model.Fotograflar.Any()) ? "Düzenle / Fotoğraf Ekle" : "Düzenle")
                                 </a>
