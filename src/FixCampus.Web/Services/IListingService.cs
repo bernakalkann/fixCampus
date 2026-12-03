@@ -24,7 +24,7 @@ public interface IListingService
     Task<ListingOperationResult> CreateListingAsync(CreateListingRequest request, Guid userId, string userDisplayName, string userEmail, CancellationToken ct = default);
     Task<ListingOperationResult> UpdateListingAsync(Guid id, UpdateListingRequest request, Guid currentUserId, bool isAdmin, CancellationToken ct = default);
     Task<ListingOperationResult> DeleteListingAsync(Guid id, Guid currentUserId, bool isAdmin, CancellationToken ct = default);
-    Task<ListingOperationResult> ResolveLostFoundAsync(Guid id, Guid ownerId, CancellationToken ct = default);
+    Task<ListingOperationResult> SetLostFoundStatusAsync(Guid id, Guid ownerId, bool resolved, CancellationToken ct = default);
 }
 
 public sealed class ListingService(
@@ -349,14 +349,14 @@ public sealed class ListingService(
         }
     }
 
-    public async Task<ListingOperationResult> ResolveLostFoundAsync(Guid id, Guid ownerId, CancellationToken ct = default)
+    public async Task<ListingOperationResult> SetLostFoundStatusAsync(Guid id, Guid ownerId, bool resolved, CancellationToken ct = default)
     {
-        return (await LostFoundStatus.ResolveAsync(db, id, ownerId, ct)) switch
+        return (await LostFoundStatus.SetAsync(db, id, ownerId, resolved, ct)) switch
         {
-            ResolveListingResult.Resolved => new ListingOperationResult(true, ListingId: id),
-            ResolveListingResult.Forbidden => new ListingOperationResult(false, IsForbidden: true),
-            ResolveListingResult.NotFound => new ListingOperationResult(false, IsNotFound: true),
-            _ => new ListingOperationResult(false, LostFoundStatus.IneligibleMessage)
+            LostFoundStatusResult.Success => new ListingOperationResult(true, ListingId: id),
+            LostFoundStatusResult.Forbidden => new ListingOperationResult(false, IsForbidden: true),
+            LostFoundStatusResult.NotFound => new ListingOperationResult(false, IsNotFound: true),
+            _ => new ListingOperationResult(false, resolved ? LostFoundStatus.IneligibleMessage : LostFoundStatus.ReopenIneligibleMessage)
         };
     }
 

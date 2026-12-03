@@ -126,11 +126,16 @@
                                 </span>
                             </div>
                             <div class="d-flex flex-wrap gap-2">
-                                @if (Model.IsOwner && (Model.Tur is "Kayip" or "Buluntu") && Model.Durum == "Aktif")
+                                @if (Model.IsOwner && (Model.Tur is "Kayip" or "Buluntu") && (Model.Durum is "Aktif" or "Cozuldu"))
                                 {
-                                    <form action="@Url.Action("Cozuldu", "Ilanlar", new { id = Model.Id, detay = true })" method="post">
+                                    var isActive = Model.Durum == "Aktif";
+                                    var action = isActive ? "Cozuldu" : "Aktif";
+                                    var label = isActive ? "Çözüldü olarak işaretle" : "Yeniden aktif et";
+                                    var confirmation = isActive ? "İlan çözüldü olarak işaretlensin mi?" : "İlan yeniden aktif edilsin mi?";
+                                    <form action="@Url.Action(action, "Ilanlar", new { id = Model.Id, detay = true })" method="post"
+                                          data-confirm="@confirmation" onsubmit="return window.confirm(this.dataset.confirm);">
                                         @Html.AntiForgeryToken()
-                                        <button type="submit" class="btn btn-sm btn-outline-success px-3 rounded-pill">Çözüldü olarak işaretle</button>
+                                        <button type="submit" class="btn btn-sm btn-outline-success px-3 rounded-pill">@label</button>
                                     </form>
                                 }
                                 <a asp-action="Duzenle" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-dark px-3 rounded-pill">

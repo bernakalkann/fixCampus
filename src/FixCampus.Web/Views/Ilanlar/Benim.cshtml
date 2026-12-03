@@ -188,11 +188,16 @@
                                     </span>
                                 </td>
                                 <td class="text-end pe-4">
-                                    @if ((item.Tur is "Kayip" or "Buluntu") && item.Durum == "Aktif")
+                                    @if ((item.Tur is "Kayip" or "Buluntu") && (item.Durum is "Aktif" or "Cozuldu"))
                                     {
-                                        <form action="@Url.Action("Cozuldu", "Ilanlar", new { id = item.Id, tur = Model.SelectedTur })" method="post" class="d-inline">
+                                        var isActive = item.Durum == "Aktif";
+                                        var action = isActive ? "Cozuldu" : "Aktif";
+                                        var label = isActive ? "Çözüldü olarak işaretle" : "Yeniden aktif et";
+                                        var confirmation = isActive ? "İlan çözüldü olarak işaretlensin mi?" : "İlan yeniden aktif edilsin mi?";
+                                        <form action="@Url.Action(action, "Ilanlar", new { id = item.Id, tur = Model.SelectedTur })" method="post" class="d-inline"
+                                              data-confirm="@confirmation" onsubmit="return window.confirm(this.dataset.confirm);">
                                             @Html.AntiForgeryToken()
-                                            <button type="submit" class="btn btn-sm btn-outline-success">Çözüldü olarak işaretle</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-success">@label</button>
                                         </form>
                                     }
                                     <div class="btn-group btn-group-sm">

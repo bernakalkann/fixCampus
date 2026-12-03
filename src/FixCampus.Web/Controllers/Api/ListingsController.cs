@@ -163,17 +163,29 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
     [HttpPut("{id:guid}/cozuldu")]
     [EndpointSummary("Kayıp veya buluntu ilanını yalnızca ilan sahibi çözüldü olarak işaretler.")]
     [ProducesResponseType<ListingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Resolve(Guid id, CancellationToken ct)
+    public Task<IActionResult> Resolve(Guid id, CancellationToken ct) => SetLostFoundStatus(id, true, ct);
+
+    [HttpPut("{id:guid}/aktif")]
+    [EndpointSummary("Çözülen kayıp veya buluntu ilanını yalnızca ilan sahibi yeniden aktif eder.")]
+    [ProducesResponseType<ListingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Reopen(Guid id, CancellationToken ct) => SetLostFoundStatus(id, false, ct);
+
+    private async Task<IActionResult> SetLostFoundStatus(Guid id, bool resolved, CancellationToken ct)
     {
         if (!TryUserId(out var userId)) return Unauthorized();
-        return (await LostFoundStatus.ResolveAsync(db, id, userId, ct)) switch
+        return (await LostFoundStatus.SetAsync(db, id, userId, resolved, ct)) switch
         {
-            ResolveListingResult.Resolved => await Get(id, ct),
-            ResolveListingResult.NotFound => NotFound(new { message = "İlan bulunamadı." }),
-            ResolveListingResult.Forbidden => Forbid("Supabase"),
-            _ => Conflict(new { message = LostFoundStatus.IneligibleMessage })
+            LostFoundStatusResult.Success => await Get(id, ct),
+            LostFoundStatusResult.NotFound => NotFound(new { message = "İlan bulunamadı." }),
+            LostFoundStatusResult.Forbidden => StatusCode(StatusCodes.Status403Forbidden,
+                new { message = "İlanın durumunu yalnızca sahibi değiştirebilir." }),
+            _ => Conflict(new { message = resolved ? LostFoundStatus.IneligibleMessage : LostFoundStatus.ReopenIneligibleMessage })
         };
     }
 
