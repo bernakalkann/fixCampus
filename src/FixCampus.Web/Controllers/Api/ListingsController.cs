@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FixCampus.Web.Controllers.Api;
 
+[ListingConcurrencyFilter]
 [ApiController, Route("api/ilanlar"), Authorize(Policy = AppPolicies.StudentAccess)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -117,6 +118,11 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
         var listing = await db.Ilanlar.SingleOrDefaultAsync(x => x.Id == id && x.Durum != "Gizli", ct);
         if (listing is null) return NotFound(new { message = "İlan bulunamadı." });
         if (listing.SahipId != userId) return Forbid("Supabase");
+        if (listing.Durum == "Cozuldu" && request.Tur == "Sosyal")
+        {
+            ModelState.TryAddModelError(nameof(request.Tur), LostFoundStatus.InvalidTypeMessage);
+            return ValidationProblem(ModelState);
+        }
         if (!ValidateRequest(request)) return ValidationProblem(ModelState);
         var category = await ValidateCategory(request, ct);
         if (category is null) return ValidationProblem(ModelState);
@@ -152,6 +158,23 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
         }
         if (transaction is not null) await transaction.CommitAsync(ct);
         return NoContent();
+    }
+
+    [HttpPut("{id:guid}/cozuldu")]
+    [EndpointSummary("Kayıp veya buluntu ilanını yalnızca ilan sahibi çözüldü olarak işaretler.")]
+    [ProducesResponseType<ListingResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Resolve(Guid id, CancellationToken ct)
+    {
+        if (!TryUserId(out var userId)) return Unauthorized();
+        return (await LostFoundStatus.ResolveAsync(db, id, userId, ct)) switch
+        {
+            ResolveListingResult.Resolved => await Get(id, ct),
+            ResolveListingResult.NotFound => NotFound(new { message = "İlan bulunamadı." }),
+            ResolveListingResult.Forbidden => Forbid("Supabase"),
+            _ => Conflict(new { message = LostFoundStatus.IneligibleMessage })
+        };
     }
 
     [HttpGet("{id:guid}/katilimcilar")]

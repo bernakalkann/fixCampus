@@ -24,6 +24,7 @@ public interface IListingService
     Task<ListingOperationResult> CreateListingAsync(CreateListingRequest request, Guid userId, string userDisplayName, string userEmail, CancellationToken ct = default);
     Task<ListingOperationResult> UpdateListingAsync(Guid id, UpdateListingRequest request, Guid currentUserId, bool isAdmin, CancellationToken ct = default);
     Task<ListingOperationResult> DeleteListingAsync(Guid id, Guid currentUserId, bool isAdmin, CancellationToken ct = default);
+    Task<ListingOperationResult> ResolveLostFoundAsync(Guid id, Guid ownerId, CancellationToken ct = default);
 }
 
 public sealed class ListingService(
@@ -278,6 +279,9 @@ public sealed class ListingService(
             }
 
             var effectiveTur = string.IsNullOrWhiteSpace(request.Tur) ? ilan.Tur : request.Tur.Trim();
+            if (ilan.Durum == "Cozuldu" && effectiveTur == "Sosyal")
+                return new ListingOperationResult(false, LostFoundStatus.InvalidTypeMessage);
+
             var validation = await validator.ValidateUpdateAsync(request with { Tur = effectiveTur }, ilan.Tur, ct);
             if (!validation.IsValid)
             {
@@ -343,6 +347,17 @@ public sealed class ListingService(
             logger.LogError(ex, "İlan silinemedi: {ListingId}", id);
             return new ListingOperationResult(false, "İlan silinemedi. Lütfen tekrar deneyin.");
         }
+    }
+
+    public async Task<ListingOperationResult> ResolveLostFoundAsync(Guid id, Guid ownerId, CancellationToken ct = default)
+    {
+        return (await LostFoundStatus.ResolveAsync(db, id, ownerId, ct)) switch
+        {
+            ResolveListingResult.Resolved => new ListingOperationResult(true, ListingId: id),
+            ResolveListingResult.Forbidden => new ListingOperationResult(false, IsForbidden: true),
+            ResolveListingResult.NotFound => new ListingOperationResult(false, IsNotFound: true),
+            _ => new ListingOperationResult(false, LostFoundStatus.IneligibleMessage)
+        };
     }
 
 }
