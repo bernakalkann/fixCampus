@@ -51,6 +51,30 @@ public sealed record ParticipantResponse(string AdSoyad, string? Bolum, string? 
 
 public sealed record CategoryResponse(Guid Id, string Ad, string Tur);
 
+public sealed class SaveCategoryRequest : IValidatableObject
+{
+    [Required(ErrorMessage = "Kategori adı zorunludur."), StringLength(80, MinimumLength = 2, ErrorMessage = "Kategori adı 2–80 karakter olmalıdır.")]
+    public string Ad { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Kategori türü zorunludur."), RegularExpression("^(Sosyal|Kayip|Buluntu)$", ErrorMessage = "Tür Sosyal, Kayip veya Buluntu olmalıdır.")]
+    public string Tur { get; set; } = string.Empty;
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Ad is not null && Ad.Trim().Length < 2)
+            yield return new("Kategori adı en az 2 karakter olmalıdır.", [nameof(Ad)]);
+    }
+}
+
+public sealed record AdminComplaintResponse(Guid Id, Guid IlanId, string IlanBaslik,
+    string IlanTur, string IlanDurum, string IlanSahibi, string BildirenAdSoyad,
+    string Neden, string Durum, DateTimeOffset OlusturulmaTarihi);
+
+public sealed class ReviewComplaintRequest
+{
+    public bool Gizle { get; set; }
+}
+
 
 public sealed record ListingPageResponse(
     IReadOnlyList<ListingResponse> Items, int TotalCount, int Page, int PageSize, int TotalPages);

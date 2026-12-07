@@ -260,6 +260,19 @@ işlemiyle ilanı geri açabilir. İki işlem de onay gerektirir. Flutter bu iş
 yapar. API, başarıda güncel ilanı döndürür ve aynı isteğin tekrarlanmasını
 destekler.
 
+## Hafta 7 — Yönetim API’si (Berna Kalkan)
+
+Yönetim uçları, sunucuda doğrulanan `Yonetici` rolüyle korunur. Kategori uçları
+ekleme, düzenleme ve silmeyi destekler; ilanı bulunan kategorinin türü
+değiştirilemez ve kullanılan kategori silinemez. Aynı türde yinelenen kategori
+adı `409 Conflict` döndürür.
+
+`GET /api/yonetim/sikayetler?durum=Bekliyor` bildirimleri ilan ve kullanıcı
+bilgileriyle listeler. `PUT /api/yonetim/sikayetler/{id}` gövdesindeki
+`{ "gizle": true }` bildirimi incelendi olarak kapatır ve ilanı gizler;
+`false` yalnızca bildirimi kapatır. Gizlenen ilanlar ortak API akışında
+gösterilmez. Flutter tarafında bu uçları `ApiAdminService` kullanır.
+
 ## Hafta 6 — İlan fotoğrafı API’si (Zülfikar Durak)
 
 Kayıp ve buluntu ilanlarına JPEG, PNG veya WebP biçiminde **tek fotoğraf**
