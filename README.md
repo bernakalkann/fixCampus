@@ -273,6 +273,12 @@ bilgileriyle listeler. `PUT /api/yonetim/sikayetler/{id}` gövdesindeki
 `false` yalnızca bildirimi kapatır. Gizlenen ilanlar ortak API akışında
 gösterilmez. Flutter tarafında bu uçları `ApiAdminService` kullanır.
 
+### Hafta 7 — Web Yönetici Paneli Ekranı (Berke Mahmut Acar)
+
+- **Canlı Yönetici Paneli (`/Admin`):** Yalnızca `Yonetici` rolüne açık (`[Authorize(Roles = "Yonetici")]`, `NoStore` önbellek koruması ve tüm POST aksiyonlarında Anti-Forgery doğrulaması).
+- **Bildirilen İlanları İnceleme:** `Bekleyen` / `İncelenenler` / `Tümü` sekmeleriyle canlı şikâyet kuyruğu; onay pencereli **İlanı Gizle** (`Durum = "Gizli"` + şikâyet `Incelendi`) ve **İlanı Koru** (yalnızca şikâyet `Incelendi`) aksiyonları.
+- **Kategori Yönetimi:** Canlı ilan sayacıyla listeleme, tür filtresi, yeni kategori ekleme (`POST /Admin/AddCategory`), modal ile düzenleme (`POST /Admin/EditCategory` — ilanı olan kategoride yalnız ad güncellenebilir, tür kilitlenir) ve kullanılmayan kategori silme (`POST /Admin/DeleteCategory`).
+
 ## Hafta 6 — İlan fotoğrafı API’si (Zülfikar Durak)
 
 Kayıp ve buluntu ilanlarına JPEG, PNG veya WebP biçiminde **tek fotoğraf**
