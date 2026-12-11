@@ -16,11 +16,11 @@
                 </div>
             }
 
-            @if (TempData["InfoMessage"] != null)
+            @if (TempData["InfoMessage"] != null || !string.IsNullOrEmpty(Model?.ReturnUrl))
             {
                 <div class="alert alert-secondary border-0 shadow-sm rounded-3 mb-4 d-flex align-items-center gap-2" role="alert">
                     <i class="bi bi-info-circle-fill fs-5 text-secondary"></i>
-                    <div>@TempData["InfoMessage"]</div>
+                    <div>@(TempData["InfoMessage"] ?? "Bu sayfayı açmak için giriş yapın. Girişten sonra kaldığınız sayfaya döneceksiniz.")</div>
                 </div>
             }
 

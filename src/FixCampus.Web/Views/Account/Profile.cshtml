@@ -5,11 +5,15 @@
 
 <div class="container py-4">
 
-    @if (TempData["SuccessMessage"] != null)
+    @if (TempData["ProfileWarning"] is string warning)
+    {
+        <div class="alert alert-warning" role="alert">@warning</div>
+    }
+    @if (Model.StatusMessage is string message)
     {
         <div class="alert alert-success border-0 shadow-sm rounded-4 mb-4 d-flex align-items-center gap-2" role="alert">
             <i class="bi bi-check-circle-fill fs-5 text-success"></i>
-            <div>@TempData["SuccessMessage"]</div>
+            <div>@message</div>
         </div>
     }
 
@@ -87,9 +91,7 @@
                 <div class="card-body p-4">
                     <form asp-action="Profile" method="post" novalidate>
                         @Html.AntiForgeryToken()
-                        <input type="hidden" asp-for="Role" />
-                        <input type="hidden" asp-for="StudentNo" />
-                        <input type="hidden" asp-for="Email" />
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger small" role="alert"></div>
 
                         <div class="mb-3">
                             <label asp-for="FullName" class="form-label fw-semibold small text-dark"></label>

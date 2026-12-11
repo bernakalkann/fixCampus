@@ -47,7 +47,7 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
 var roleStore = new TestRoleStore();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerSecurityDocumentTransformer>());
-builder.Services.AddControllers().AddApplicationPart(typeof(AccessController).Assembly);
+builder.Services.AddControllersWithViews().AddApplicationPart(typeof(AccessController).Assembly);
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.AddLocalFlutterCors();
 builder.Services.AddDbContext<FixCampusDbContext>(options => options.UseNpgsql(
@@ -65,6 +65,7 @@ builder.Services.Replace(ServiceDescriptor.Singleton<IProfileRoleReader>(roleSto
 var inProcess = args.Contains("--in-process") ? new InProcessServer() : null;
 if (inProcess is not null) builder.Services.AddSingleton<IServer>(inProcess);
 await using var app = builder.Build();
+app.UseCampusErrors();
 app.UseRouting();
 app.UseLocalFlutterCors();
 app.UseRateLimiter();
@@ -81,6 +82,9 @@ app.Use(async (context, next) =>
     await next();
 });
 app.MapControllers();
+app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
+app.MapGet("/web-failure", (HttpContext _) => Task.FromException(new TimeoutException("internal-only"))).ExcludeFromDescription();
+app.MapGet("/api/failure", (HttpContext _) => Task.FromException(new Exception("internal-only"))).ExcludeFromDescription();
 app.MapOpenApi();
 app.MapGet("/auth-only", () => Results.Ok())
     .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = "Supabase" });
@@ -131,10 +135,13 @@ try
                 !body.RootElement.GetProperty("allowed").GetBoolean())
                 throw new Exception("Access response did not use the trusted profile role.");
         }
-        if (expected is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.ServiceUnavailable)
+        if (path.StartsWith("/api/") || path == "/auth-only")
         {
-            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            if (!body.RootElement.TryGetProperty("message", out _)) throw new Exception("Expected a JSON access error.");
+            if (expected is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.ServiceUnavailable)
+            {
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                if (!body.RootElement.TryGetProperty("message", out _)) throw new Exception("Expected a JSON access error.");
+            }
         }
         count++;
     }
@@ -297,14 +304,14 @@ try
     await Check("/web-only", null, HttpStatusCode.OK, cookie: webCookie);
     await Check("/web-admin", null, HttpStatusCode.OK, cookie: adminCookie);
     roleStore.Unavailable = true;
-    await Check("/web-admin", null, HttpStatusCode.Redirect, cookie: adminCookie);
+    await Check("/web-admin", null, HttpStatusCode.ServiceUnavailable, cookie: adminCookie);
     roleStore.Unavailable = false;
     roleStore.AdminRole = AppRoles.Student;
     await Check("/web-admin", null, HttpStatusCode.Redirect, cookie: adminCookie);
     roleStore.AdminRole = AppRoles.Administrator;
-    await Check("/web-admin", null, HttpStatusCode.Redirect,
+    await Check("/web-admin", null, HttpStatusCode.Forbidden,
         cookie: Cookie(Guid.Parse("33333333-3333-4333-8333-333333333333"), "missing-profile", AppRoles.Administrator));
-    await Check("/web-only", null, HttpStatusCode.Redirect,
+    await Check("/web-only", null, HttpStatusCode.Forbidden,
         cookie: Cookie(Guid.Parse("44444444-4444-4444-8444-444444444444"), "unknown-role", AppRoles.Student));
     await Check("/web-only", null, HttpStatusCode.Redirect,
         cookie: Cookie(TestRoleStore.StudentId, null, AppRoles.Student));
@@ -312,8 +319,11 @@ try
         cookie: Cookie(TestRoleStore.StudentId, "expired-token", AppRoles.Student));
     await Check("/web-admin", null, HttpStatusCode.Redirect,
         cookie: Cookie(TestRoleStore.AdminId, "student", AppRoles.Administrator));
-    await Check("/web-admin", null, HttpStatusCode.Redirect,
+    await Check("/web-admin", null, HttpStatusCode.ServiceUnavailable,
         cookie: Cookie(TestRoleStore.AdminId, "auth-unavailable", AppRoles.Administrator));
+    await Check("/web-admin", null, HttpStatusCode.Redirect,
+        cookie: Cookie(TestRoleStore.AdminId, "dev-admin-access-token", AppRoles.Administrator));
+    await WebErrorChecks.RunAsync(http, webCookie);
     await Check("/web-admin", null, HttpStatusCode.Redirect,
         cookie: Cookie(TestRoleStore.StudentId, "student", AppRoles.Administrator));
     using var document = JsonDocument.Parse(await http.GetStringAsync("/openapi/v1.json"));

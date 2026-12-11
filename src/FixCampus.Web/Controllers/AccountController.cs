@@ -22,25 +22,23 @@ public class AccountController : Controller
     private readonly IProfileRoleReader _roleReader;
     private readonly ILogger<AccountController> _logger;
     private readonly IConfiguration _configuration;
+    private readonly bool _offlineDemo;
 
     public AccountController(
         SupabaseAuthClient authClient,
         FixCampusDbContext db,
         IProfileRoleReader roleReader,
         ILogger<AccountController> logger,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IWebHostEnvironment environment)
     {
         _authClient = authClient;
         _db = db;
         _roleReader = roleReader;
         _logger = logger;
         _configuration = configuration;
+        _offlineDemo = SupabaseAuthClient.CanUseOfflineDemo(environment, configuration);
     }
-
-    private bool IsSupabaseConfigured =>
-        !string.IsNullOrWhiteSpace(_configuration["Supabase:PublishableKey"]) &&
-        !string.Equals(_configuration["Supabase:PublishableKey"], "SUPABASE_KEYINIZ", StringComparison.OrdinalIgnoreCase) &&
-        !string.Equals(_configuration["Supabase:PublishableKey"], "SUPABASE_PUBLISHABLE_KEY", StringComparison.OrdinalIgnoreCase);
 
     private bool HasDatabaseConfigured()
     {
@@ -67,6 +65,11 @@ public class AccountController : Controller
             return LocalRedirect(GetSafeReturnUrl(returnUrl));
         }
 
+        if (!Url.IsLocalUrl(returnUrl))
+        {
+            ModelState.Remove(nameof(returnUrl));
+            returnUrl = null;
+        }
         ViewData["ReturnUrl"] = returnUrl;
         return View(new LoginViewModel { ReturnUrl = returnUrl });
     }
@@ -79,7 +82,7 @@ public class AccountController : Controller
 
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return FormError(model);
         }
 
         var input = model.EmailOrStudentNo.Trim();
@@ -110,26 +113,10 @@ public class AccountController : Controller
         else
         {
             ModelState.AddModelError(string.Empty, "Lütfen geçerli bir üniversite e-posta adresi veya 8 haneli öğrenci numaranızı giriniz.");
-            return View(model);
+            return FormError(model);
         }
 
-        var isAdminMode = string.Equals(model.UserType, "admin", StringComparison.OrdinalIgnoreCase) ||
-                          string.Equals(input, "admin", StringComparison.OrdinalIgnoreCase) ||
-                          string.Equals(input, "yonetici", StringComparison.OrdinalIgnoreCase);
-
-        if (isAdminMode)
-        {
-            var allowedPasswords = (_configuration["AdminSettings:AllowedPasswords"] ?? "admin;admin123;123456;CampusAdmin#2026;yonetici")
-                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
-
-            if (allowedPasswords.Contains(model.Password) || model.Password == "admin" || model.Password == "admin123")
-            {
-                return await HandleDevelopmentLogin(model, email, studentNo);
-            }
-        }
-
-        if (!IsSupabaseConfigured)
+        if (_offlineDemo)
         {
             return await HandleDevelopmentLogin(model, email, studentNo);
         }
@@ -147,14 +134,15 @@ public class AccountController : Controller
         catch (Exception ex)
         {
             _logger.LogError(ex, "Supabase kimlik doğrulama servisine bağlanılamadı.");
-            ModelState.AddModelError(string.Empty, "Kimlik doğrulama servisine ulaşılamadı. Lütfen bağlantınızı kontrol edip tekrar deneyiniz.");
-            return View(model);
+            return ServiceError(model);
         }
 
         using (response)
         {
             if (!response.IsSuccessStatusCode)
             {
+                if ((int)response.StatusCode is 408 or 429 or >= 500)
+                    return ServiceError(model, response.StatusCode);
                 var errorMessage = "E-posta veya şifre hatalı. Lütfen bilgilerinizi kontrol ediniz.";
                 try
                 {
@@ -181,37 +169,21 @@ public class AccountController : Controller
                     // Fallback to standard error message
                 }
 
-                if ((input == "22290455" || input.StartsWith("22290455@")) && model.Password.Length >= 6)
-                {
-                    return await HandleDevelopmentLogin(model, email, studentNo);
-                }
-
                 _logger.LogWarning("Başarısız giriş denemesi: {Email} (Status: {StatusCode})", email, (int)response.StatusCode);
                 ModelState.AddModelError(string.Empty, errorMessage);
-                return View(model);
+                return FormError(model);
             }
 
-            var authResult = await SupabaseAuthClient.ReadAsync(response, HttpContext.RequestAborted);
-            var accessToken = authResult.GetProperty("access_token").GetString() ?? "";
-            var refreshToken = authResult.TryGetProperty("refresh_token", out var rf) ? rf.GetString() : null;
-            var expiresIn = authResult.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 3600;
+            var session = await ReadSessionAsync(response);
+            if (session is null || string.IsNullOrWhiteSpace(session.AccessToken))
+                return ServiceError(model);
 
-            var userElement = authResult.GetProperty("user");
-            var userIdStr = userElement.GetProperty("id").GetString();
-            if (!Guid.TryParse(userIdStr, out var userId))
-            {
-                ModelState.AddModelError(string.Empty, "Supabase kullanıcı kimliği geçerli bir UUID olarak okunamadı.");
-                return View(model);
-            }
-
-            var userEmail = userElement.TryGetProperty("email", out var ue) ? ue.GetString() ?? email : email;
-            string fullName = "";
-            if (userElement.TryGetProperty("user_metadata", out var meta) &&
-                meta.TryGetProperty("ad_soyad", out var asProp) &&
-                asProp.ValueKind == JsonValueKind.String)
-            {
-                fullName = asProp.GetString()?.Trim() ?? "";
-            }
+            var userId = session.Id;
+            var userEmail = session.Email ?? email;
+            var fullName = session.FullName ?? "";
+            var accessToken = session.AccessToken;
+            var refreshToken = session.RefreshToken;
+            var expiresIn = session.ExpiresIn;
 
             if (HasDatabaseConfigured())
             {
@@ -261,22 +233,21 @@ public class AccountController : Controller
                 (ex is OperationCanceledException && !HttpContext.RequestAborted.IsCancellationRequested))
             {
                 _logger.LogWarning("Giriş sırasında kullanıcı rolü doğrulanamadı.");
-                ModelState.AddModelError(string.Empty, "Profil yetkiniz doğrulanamadı. Bağlantınızı kontrol edip tekrar deneyiniz.");
-                return View(model);
+                return ServiceError(model);
             }
             if (role is not (AppRoles.Student or AppRoles.Administrator))
             {
-                ModelState.AddModelError(string.Empty, "Geçerli bir öğrenci veya yönetici profili bulunamadı.");
-                return View(model);
+                ModelState.AddModelError(string.Empty, "Hesabınızın erişim yetkisi bulunamadı. Yöneticinizle iletişime geçin.");
+                return FormError(model, StatusCodes.Status403Forbidden);
             }
 
             // Yönetici sekmesinden giriş yapıldıysa rol kontrolü:
             // Sadece DB'deki rolü 'Yonetici' olan kullanıcılar yönetici sekmesinden giriş yapabilir veya panele erişebilir.
-            if (model.UserType == "admin" && role != AppRoles.Administrator)
+            if (string.Equals(model.UserType, "admin", StringComparison.OrdinalIgnoreCase) && role != AppRoles.Administrator)
             {
                 _logger.LogWarning("Yetkisiz yönetici girişi denemesi: {Email} (Rol: {Role})", userEmail, role);
                 ModelState.AddModelError(string.Empty, "Bu hesabın yönetici yetkisi bulunmamaktadır. Lütfen Öğrenci Girişi sekmesini kullanınız.");
-                return View(model);
+                return FormError(model, StatusCodes.Status403Forbidden);
             }
 
             // Claims listesi (Gerçek Supabase UUID kullanılır, Guid.NewGuid ASLA kullanılmaz)
@@ -296,7 +267,7 @@ public class AccountController : Controller
             var authProperties = new AuthenticationProperties
             {
                 IsPersistent = model.RememberMe,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddSeconds(expiresIn > 0 ? expiresIn : 3600)
+                ExpiresUtc = DateTimeOffset.UtcNow.AddSeconds(expiresIn)
             };
 
             // Supabase erişim ve yenileme token'larını korumalı çerez özelliklerinde sakla
@@ -353,20 +324,20 @@ public class AccountController : Controller
     {
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return FormError(model);
         }
 
         var trimmedName = model.FullName.Trim();
         if (trimmedName.Length < 2)
         {
             ModelState.AddModelError(nameof(model.FullName), "Ad soyad en az 2 karakter olmalıdır.");
-            return View(model);
+            return FormError(model);
         }
 
         var email = model.Email.Trim().ToLowerInvariant();
         var password = model.Password;
 
-        if (!IsSupabaseConfigured)
+        if (_offlineDemo)
         {
             return await HandleDevelopmentRegister(model, email, trimmedName);
         }
@@ -389,14 +360,15 @@ public class AccountController : Controller
         catch (Exception ex)
         {
             _logger.LogError(ex, "Supabase kayıt servisine bağlanılamadı.");
-            ModelState.AddModelError(string.Empty, "Kayıt servisine ulaşılamadı. Lütfen daha sonra tekrar deneyiniz.");
-            return View(model);
+            return ServiceError(model);
         }
 
         using (response)
         {
             if (!response.IsSuccessStatusCode)
             {
+                if ((int)response.StatusCode is 408 or 429 or >= 500)
+                    return ServiceError(model, response.StatusCode);
                 var code = "auth_request_failed";
                 try
                 {
@@ -432,39 +404,24 @@ public class AccountController : Controller
                 };
 
                 ModelState.AddModelError(string.Empty, message);
-                return View(model);
+                return FormError(model);
             }
 
-            var result = await SupabaseAuthClient.ReadAsync(response, HttpContext.RequestAborted);
-
-            string? userIdStr = null;
-            if (result.TryGetProperty("id", out var idProp))
-            {
-                userIdStr = idProp.GetString();
-            }
-            else if (result.TryGetProperty("user", out var userProp) && userProp.TryGetProperty("id", out var uidProp))
-            {
-                userIdStr = uidProp.GetString();
-            }
-
-            Guid? parsedUserId = null;
-            if (Guid.TryParse(userIdStr, out var uid))
-            {
-                parsedUserId = uid;
-            }
-
-            string? accessToken = result.TryGetProperty("access_token", out var atProp) ? atProp.GetString() : null;
-            string? refreshToken = result.TryGetProperty("refresh_token", out var rtProp) ? rtProp.GetString() : null;
-            int expiresIn = result.TryGetProperty("expires_in", out var expProp) ? expProp.GetInt32() : 3600;
+            var session = await ReadSessionAsync(response);
+            if (session is null) return ServiceError(model);
+            var userId = session.Id;
+            var accessToken = session.AccessToken;
+            var refreshToken = session.RefreshToken;
+            var expiresIn = session.ExpiresIn;
 
             // Veritabanına öğrenci profilini ekle
-            if (parsedUserId.HasValue && HasDatabaseConfigured())
+            if (HasDatabaseConfigured())
             {
                 try
                 {
                     await _db.Database.ExecuteSqlInterpolatedAsync($"""
                         INSERT INTO "Profiller" ("Id", "AdSoyad", "Rol", "OlusturulmaTarihi")
-                        VALUES ({parsedUserId.Value}, {trimmedName}, 'Ogrenci', {DateTimeOffset.UtcNow})
+                        VALUES ({userId}, {trimmedName}, 'Ogrenci', {DateTimeOffset.UtcNow})
                         ON CONFLICT ("Id") DO UPDATE SET "AdSoyad" = EXCLUDED."AdSoyad"
                     """, HttpContext.RequestAborted);
                 }
@@ -475,11 +432,11 @@ public class AccountController : Controller
             }
 
             // Eğer Supabase otomatik oturum açıp token döndürdüyse doğrudan giriş yaptır
-            if (!string.IsNullOrEmpty(accessToken) && parsedUserId.HasValue)
+            if (!string.IsNullOrWhiteSpace(accessToken))
             {
                 var claims = new List<Claim>
                 {
-                    new(ClaimTypes.NameIdentifier, parsedUserId.Value.ToString()),
+                    new(ClaimTypes.NameIdentifier, userId.ToString()),
                     new(ClaimTypes.Name, trimmedName),
                     new(ClaimTypes.Email, email),
                     new(ClaimTypes.Role, AppRoles.Student)
@@ -493,7 +450,7 @@ public class AccountController : Controller
                 var authProperties = new AuthenticationProperties
                 {
                     IsPersistent = true,
-                    ExpiresUtc = DateTimeOffset.UtcNow.AddSeconds(expiresIn > 0 ? expiresIn : 3600)
+                    ExpiresUtc = DateTimeOffset.UtcNow.AddSeconds(expiresIn)
                 };
 
                 var tokens = new List<AuthenticationToken>
@@ -591,7 +548,7 @@ public class AccountController : Controller
     [Authorize]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Profile(ProfileViewModel model)
+    public async Task<IActionResult> Profile([Bind(nameof(ProfileViewModel.FullName))] ProfileViewModel model)
     {
         var idStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!Guid.TryParse(idStr, out var userId))
@@ -599,16 +556,19 @@ public class AccountController : Controller
             return RedirectToAction("Login");
         }
 
+        model.Email = User.FindFirstValue(ClaimTypes.Email) ?? "";
+        model.Role = User.FindFirstValue(ClaimTypes.Role) ?? AppRoles.Student;
+        model.StudentNo = User.FindFirstValue("StudentNo") ?? "";
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return FormError(model);
         }
 
         var trimmedName = model.FullName.Trim();
         if (trimmedName.Length < 2)
         {
             ModelState.AddModelError(nameof(model.FullName), "Ad soyad en az 2 karakter olmalıdır.");
-            return View(model);
+            return FormError(model);
         }
 
         // 1. Veritabanına yaz (Atomic upsert, var olan rol asla değişmez)
@@ -625,14 +585,20 @@ public class AccountController : Controller
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Veritabanına profil adı kaydedilemedi.");
-                ModelState.AddModelError(string.Empty, "Profil veritabanına kaydedilirken bir hata oluştu.");
-                return View(model);
+                ModelState.AddModelError(string.Empty, "Profil kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.");
+                return FormError(model, StatusCodes.Status503ServiceUnavailable);
             }
+        }
+
+        else if (!_offlineDemo)
+        {
+            return ServiceError(model);
         }
 
         // 2. Supabase Auth user_metadata'yı güncelle (Bearer access token ile)
         var accessToken = await HttpContext.GetTokenAsync("access_token");
-        if (!string.IsNullOrEmpty(accessToken))
+        var syncFailed = false;
+        if (!_offlineDemo && !string.IsNullOrEmpty(accessToken))
         {
             try
             {
@@ -642,9 +608,11 @@ public class AccountController : Controller
                     new { data = new { ad_soyad = trimmedName } },
                     token: accessToken,
                     ct: HttpContext.RequestAborted);
+                syncFailed = !response.IsSuccessStatusCode;
             }
             catch (Exception ex)
             {
+                syncFailed = true;
                 _logger.LogWarning(ex, "Supabase kullanıcı metadata güncellemesi başarısız oldu.");
             }
         }
@@ -675,7 +643,10 @@ public class AccountController : Controller
             new ClaimsPrincipal(claimsIdentity),
             authProperties);
 
-        TempData["SuccessMessage"] = "Profil bilgileriniz başarıyla güncellendi.";
+        if (syncFailed)
+            TempData["ProfileWarning"] = "Adınız profilinize kaydedildi. Hesap hizmetiyle eşitlemek için biraz sonra tekrar kaydedin.";
+        else
+            TempData["SuccessMessage"] = "Profil bilgileriniz başarıyla güncellendi.";
         return RedirectToAction("Profile");
     }
 
@@ -695,7 +666,7 @@ public class AccountController : Controller
     {
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return FormError(model);
         }
 
         try
@@ -705,13 +676,16 @@ public class AccountController : Controller
                 "recover",
                 new { email = model.Email.Trim() },
                 ct: HttpContext.RequestAborted);
+            if (!response.IsSuccessStatusCode)
+                return ServiceError(model, response.StatusCode);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Supabase şifre sıfırlama talebi gönderilemedi.");
+            return ServiceError(model);
         }
 
-        TempData["SuccessMessage"] = $"{model.Email} adresine şifre sıfırlama bağlantısı gönderildi. Lütfen gelen kutunuzu kontrol ediniz.";
+        TempData["SuccessMessage"] = "Bu adres kayıtlıysa şifre sıfırlama bağlantısı gönderilecektir. Gelen kutunuzu kontrol edin.";
         return RedirectToAction("Login");
     }
 
@@ -760,12 +734,57 @@ public class AccountController : Controller
     [HttpGet]
     public IActionResult AccessDenied()
     {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
         return View();
     }
 
     // ==========================================
     // YARDIMCI METODLAR
     // ==========================================
+
+    private ViewResult FormError(object model, int status = StatusCodes.Status400BadRequest)
+    {
+        Response.StatusCode = status;
+        return View(model);
+    }
+
+    private ViewResult ServiceError(object model, System.Net.HttpStatusCode? status = null)
+    {
+        var limited = status == System.Net.HttpStatusCode.TooManyRequests;
+        ModelState.AddModelError(string.Empty, limited
+            ? "Çok fazla istek gönderildi. Bir süre bekleyip tekrar deneyin."
+            : "Hesap hizmetine şu anda ulaşılamıyor. Bağlantınızı kontrol edip biraz sonra tekrar deneyin.");
+        return FormError(model, limited ? StatusCodes.Status429TooManyRequests : StatusCodes.Status503ServiceUnavailable);
+    }
+
+    private sealed record SessionInfo(Guid Id, string? Email, string? FullName, string? AccessToken,
+        string? RefreshToken, int ExpiresIn);
+
+    // Signup can return the user directly when email confirmation is pending.
+    private async Task<SessionInfo?> ReadSessionAsync(HttpResponseMessage response)
+    {
+        static string? Text(JsonElement element, string name) =>
+            element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) &&
+            value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+        try
+        {
+            var data = await SupabaseAuthClient.ReadAsync(response, HttpContext.RequestAborted);
+            if (data.ValueKind != JsonValueKind.Object) return null;
+            var user = data.TryGetProperty("user", out var nested) ? nested : data;
+            if (!Guid.TryParse(Text(user, "id"), out var id) || id == Guid.Empty) return null;
+            var fullName = user.TryGetProperty("user_metadata", out var metadata) ? Text(metadata, "ad_soyad")?.Trim() : null;
+            var seconds = 3600;
+            if (data.TryGetProperty("expires_in", out var expiry) &&
+                (expiry.ValueKind != JsonValueKind.Number || !expiry.TryGetInt32(out seconds) || seconds <= 0))
+                return null;
+            return new(id, Text(user, "email"), fullName, Text(data, "access_token"), Text(data, "refresh_token"), seconds);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     private string GetSafeReturnUrl(string? returnUrl)
     {
@@ -803,7 +822,7 @@ public class AccountController : Controller
             if (!allowedPasswords.Contains(model.Password) && model.Password != "admin" && model.Password != "admin123")
             {
                 ModelState.AddModelError(string.Empty, "Geçersiz yönetici şifresi! Geliştirme modu için 'admin' veya 'admin123' kullanabilirsiniz.");
-                return View(model);
+                return FormError(model);
             }
 
             role = AppRoles.Administrator;
@@ -816,7 +835,7 @@ public class AccountController : Controller
             if (model.Password.Length < 6)
             {
                 ModelState.AddModelError(string.Empty, "Geçersiz şifre! Şifreniz en az 6 karakter olmalıdır.");
-                return View(model);
+                return FormError(model);
             }
 
             role = AppRoles.Student;
@@ -864,25 +883,6 @@ public class AccountController : Controller
             new ClaimsPrincipal(claimsIdentity),
             authProperties);
 
-        if (HasDatabaseConfigured())
-        {
-            try
-            {
-                if (_db.Database.IsNpgsql())
-                {
-                    await _db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Profiller" ("Id", "AdSoyad", "Rol", "OlusturulmaTarihi")
-                        VALUES ({userId}, {fullName}, {role}, {DateTimeOffset.UtcNow})
-                        ON CONFLICT ("Id") DO UPDATE SET "AdSoyad" = {fullName}, "Rol" = {role}
-                    """, HttpContext.RequestAborted);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Yerel oturum için veritabanında profil oluşturulamadı.");
-            }
-        }
-
         _logger.LogInformation("Kullanıcı yerel geliştirme oturumu açtı: {Email} ({Role})", email, role);
         TempData["SuccessMessage"] = $"Hoş geldiniz, {fullName}! Başarıyla giriş yaptınız.";
 
@@ -929,25 +929,6 @@ public class AccountController : Controller
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(claimsIdentity),
             authProperties);
-
-        if (HasDatabaseConfigured())
-        {
-            try
-            {
-                if (_db.Database.IsNpgsql())
-                {
-                    await _db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Profiller" ("Id", "AdSoyad", "Rol", "OlusturulmaTarihi")
-                        VALUES ({userId}, {trimmedName}, {AppRoles.Student}, {DateTimeOffset.UtcNow})
-                        ON CONFLICT ("Id") DO NOTHING
-                    """, HttpContext.RequestAborted);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Yerel kayıt için veritabanında profil oluşturulamadı.");
-            }
-        }
 
         TempData["SuccessMessage"] = $"Tebrikler {trimmedName}! fixCampus hesabınız başarıyla oluşturuldu ve oturumunuz açıldı.";
         return RedirectToAction("Index", "Home");

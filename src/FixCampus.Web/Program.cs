@@ -96,6 +96,7 @@ else
     app.UseHttpsRedirection();
 }
 
+app.UseCampusErrors();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseLocalFlutterCors();

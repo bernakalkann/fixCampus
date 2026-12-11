@@ -97,35 +97,37 @@ transport.ResponseBody = JsonSerializer.Serialize(new
     user = new { id = "fdeef191-f6df-4fba-a4e1-d33992eab002", email = "s@example.com",
         user_metadata = new { ad_soyad = "Test Student", role = AppRoles.Administrator } }
 });
-async Task<(IActionResult Result, RecordingAuthentication SignIn, bool ValidModel)> WebLogin(
-    string? role, bool unavailable = false, string userType = "student")
+var webEnvironment = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder().Environment;
+async Task<(IActionResult Result, RecordingAuthentication SignIn, bool ValidModel, int Status)> WebLogin(
+    string? role, bool unavailable = false, string userType = "student",
+    string login = "s@example.com", string password = "test-password")
 {
     var signIn = new RecordingAuthentication();
     await using var webServices = new ServiceCollection().AddSingleton<IAuthenticationService>(signIn).BuildServiceProvider();
     await using var db = new FixCampusDbContext(new DbContextOptionsBuilder<FixCampusDbContext>().Options);
     var context = new DefaultHttpContext { RequestServices = webServices };
     var web = new FixCampus.Web.Controllers.AccountController(client, db, new LoginRoles(role, unavailable),
-        NullLogger<FixCampus.Web.Controllers.AccountController>.Instance, configuration)
+        NullLogger<FixCampus.Web.Controllers.AccountController>.Instance, configuration, webEnvironment)
     {
         ControllerContext = new ControllerContext { HttpContext = context, RouteData = new Microsoft.AspNetCore.Routing.RouteData() },
         TempData = new TempDataDictionary(context, new TestTempDataProvider())
     };
     web.Url = new Microsoft.AspNetCore.Mvc.Routing.UrlHelper(web.ControllerContext);
-    var result = await web.Login(new LoginViewModel { EmailOrStudentNo = "s@example.com",
-        Password = "test-password", RememberMe = true, UserType = userType });
-    return (result, signIn, web.ModelState.IsValid);
+    var result = await web.Login(new LoginViewModel { EmailOrStudentNo = login,
+        Password = password, RememberMe = true, UserType = userType });
+    return (result, signIn, web.ModelState.IsValid, context.Response.StatusCode);
 }
 foreach (var role in new string?[] { null, "Root" })
 {
     var rejected = await WebLogin(role);
-    Require(rejected.Result is ViewResult && !rejected.ValidModel && rejected.SignIn.Principal is null,
+    Require(rejected.Status == 403 && rejected.Result is ViewResult && !rejected.ValidModel && rejected.SignIn.Principal is null,
         "Missing or unknown database role started a web session.");
 }
 var unavailableRole = await WebLogin(AppRoles.Administrator, unavailable: true);
-Require(unavailableRole.Result is ViewResult && !unavailableRole.ValidModel && unavailableRole.SignIn.Principal is null,
+Require(unavailableRole.Status == 503 && unavailableRole.Result is ViewResult && !unavailableRole.ValidModel && unavailableRole.SignIn.Principal is null,
     "Role service outage started a web session.");
 var studentAdmin = await WebLogin(AppRoles.Student, userType: "admin");
-Require(studentAdmin.Result is ViewResult && !studentAdmin.ValidModel && studentAdmin.SignIn.Principal is null,
+Require(studentAdmin.Status == 403 && studentAdmin.Result is ViewResult && !studentAdmin.ValidModel && studentAdmin.SignIn.Principal is null,
     "Selecting the administrator tab granted access.");
 var beforeWebLogin = DateTimeOffset.UtcNow;
 var studentLogin = await WebLogin(AppRoles.Student);
@@ -139,6 +141,15 @@ Require(studentLogin.SignIn.Properties?.IsPersistent == true &&
 var adminLogin = await WebLogin(AppRoles.Administrator, userType: "admin");
 Require(adminLogin.Result is RedirectToActionResult { ControllerName: "Admin" } &&
     adminLogin.SignIn.Principal?.IsInRole(AppRoles.Administrator) == true, "Verified administrator login failed.");
+foreach (var (status, expected) in new[] { (400, 400), (429, 429), (503, 503), (200, 503) })
+{
+    transport.Status = (HttpStatusCode)status;
+    transport.ResponseBody = "<html>unavailable</html>";
+    var student = await WebLogin(AppRoles.Student, login: "22290455");
+    var admin = await WebLogin(AppRoles.Administrator, userType: "admin", login: "admin", password: "admin");
+    Require(student.Status == expected && admin.Status == expected && student.SignIn.Principal is null &&
+        admin.SignIn.Principal is null, "A failed or malformed Auth response must never start a demo session.");
+}
 Console.WriteLine("PASS: Auth flows, controlled timeouts, MVC identity/roles and session lifetime.");
 static void Require(bool ok, string message) { if (!ok) throw new Exception(message); }
 sealed class FakeTransport : HttpMessageHandler
