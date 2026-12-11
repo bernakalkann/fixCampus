@@ -345,6 +345,7 @@ await MyListingsDatabaseChecks.RunAsync(db, userId, otherId, CancellationToken.N
 await ExpiryDatabaseChecks.RunAsync(db, userId);
 await ParticipationWebDatabaseChecks.RunAsync(db, userId, otherId, CancellationToken.None);
 await ListingSearchDatabaseChecks.RunAsync(db, userId, otherId, Listings(userId), socialCategory);
+await ModerationDatabaseChecks.RunAsync(db, connection, userId, otherId, Listings(userId));
 
 db.Katilimlar.Add(new Katilim { IlanId = saved.Id, ProfilId = otherId });
 db.IlanFotograflari.Add(new IlanFotografi { IlanId = saved.Id, DosyaYolu = "test/photo.jpg" });

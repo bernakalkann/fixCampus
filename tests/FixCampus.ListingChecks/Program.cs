@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 ListingQueryChecks.Run();
+ManagementApiChecks.Run();
 ExpiryChecks.Run();
 await MyListingsChecks.RunAsync();
 
