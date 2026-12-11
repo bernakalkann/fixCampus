@@ -1,10 +1,11 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using FixCampus.Web.Authorization;
+using FixCampus.Web.Auth;
 using FixCampus.Web.Contracts;
 using FixCampus.Web.Controllers;
-using FixCampus.Web.Controllers.Api;
 using FixCampus.Web.Data;
 using FixCampus.Web.Models;
 using FixCampus.Web.Models.Entities;
@@ -14,8 +15,8 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,13 +28,21 @@ internal static class ListingReportWebDatabaseChecks
     public static async Task RunAsync(FixCampusDbContext db, string connection, Guid owner, Guid reporter, Guid categoryId)
     {
         var listing = NewListing(owner, categoryId, "Bildirim testi <ilan>", "Aktif");
+        var mobileListing = NewListing(owner, categoryId, "Mobil bildirim testi", "Aktif");
         var hidden = NewListing(owner, categoryId, "Gizli ilan", "Gizli");
-        db.Ilanlar.AddRange(listing, hidden);
+        var admin = new Profil { Id = Guid.NewGuid(), AdSoyad = "Test Yöneticisi", Rol = AppRoles.Administrator };
+        db.Profiller.Add(admin);
+        db.Ilanlar.AddRange(listing, mobileListing, hidden);
         await db.SaveChangesAsync();
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(IlanBildirimleriController).Assembly.FullName });
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Supabase:Url"] = "https://report-tests.example",
+            ["Supabase:PublishableKey"] = "test-publishable-key"
+        });
         builder.Services.AddControllersWithViews();
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
@@ -41,17 +50,21 @@ internal static class ListingReportWebDatabaseChecks
             options.Cookie.Name = AuthCookie;
             options.LoginPath = "/Account/Login";
             options.AccessDeniedPath = "/Account/AccessDenied";
-        });
-        builder.Services.AddAuthorization();
+        }).AddScheme<AuthenticationSchemeOptions, SupabaseAuthenticationHandler>("Supabase", _ => { });
+        using var authHttp = new HttpClient(new ReportAuthTransport(owner, reporter, admin.Id));
+        builder.Services.AddSingleton(new SupabaseAuthClient(authHttp, builder.Configuration));
+        builder.Services.AddCampusAuthorization();
         builder.Services.AddDbContext<FixCampusDbContext>(options => options.UseNpgsql(connection));
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddScoped<IListingValidator, ListingValidator>();
         builder.Services.AddScoped<IListingService, ListingService>();
+        builder.Services.AddScoped<ListingReportService>();
 
         await using var app = builder.Build();
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.MapControllers();
         app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
         await app.StartAsync();
 
@@ -125,12 +138,46 @@ internal static class ListingReportWebDatabaseChecks
                 !confirmation.Contains("name=\"Bildirim.Neden\"", StringComparison.Ordinal),
                 "Kayıt sonrası bildirim onayı eksik.");
 
-            var result = await new ModerationController(db).ListComplaints();
-            Require(result is OkObjectResult { Value: List<AdminComplaintResponse> reports } &&
-                reports.Any(report => report.Id == saved.Id && report.IlanId == listing.Id && report.Neden == reason),
-                "Öğrencinin bildirimi mevcut yönetim API’sinde görünmedi.");
-
             Console.WriteLine("PASS: gerçek MVC/Razor ve PostgreSQL üzerinde ilan bildirimi, CSRF, sahiplik, gizlilik, tekrar engeli ve yönetim API bağlantısı.");
+            using var guestApi = await ApiReportAsync(anonymous, null, mobileListing.Id, reason);
+            using var ownerApi = await ApiReportAsync(anonymous, "owner", mobileListing.Id, reason);
+            using var hiddenApi = await ApiReportAsync(anonymous, "reporter", hidden.Id, reason);
+            using var missingApi = await ApiReportAsync(anonymous, "reporter", Guid.NewGuid(), reason);
+            using var noIdApi = await ApiReportAsync(anonymous, "reporter", Guid.Empty, reason);
+            using var blankApi = await ApiReportAsync(anonymous, "reporter", mobileListing.Id, " ");
+            using var tooLongApi = await ApiReportAsync(anonymous, "reporter", mobileListing.Id, new string('a', 1001));
+            using var crossClientDuplicate = await ApiReportAsync(anonymous, "reporter", listing.Id, reason);
+            Require(guestApi.StatusCode == HttpStatusCode.Unauthorized && ownerApi.StatusCode == HttpStatusCode.Forbidden &&
+                hiddenApi.StatusCode == HttpStatusCode.NotFound && missingApi.StatusCode == HttpStatusCode.NotFound &&
+                noIdApi.StatusCode == HttpStatusCode.BadRequest && blankApi.StatusCode == HttpStatusCode.BadRequest &&
+                tooLongApi.StatusCode == HttpStatusCode.BadRequest && crossClientDuplicate.StatusCode == HttpStatusCode.Conflict,
+                "Mobil istek sözleşmesi, sahiplik veya web/mobil tekrar engeli hatalı.");
+            Require(!await db.Sikayetler.AnyAsync(s => s.IlanId == mobileListing.Id || s.IlanId == hidden.Id),
+                "Geçersiz mobil istek veritabanına yazıldı.");
+
+            using var mobileResponse = await ApiReportAsync(anonymous, "reporter", mobileListing.Id, $"  {reason}  ");
+            using var repeatedMobile = await ApiReportAsync(anonymous, "reporter", mobileListing.Id, reason);
+            var mobileSaved = await db.Sikayetler.AsNoTracking().SingleAsync(s => s.IlanId == mobileListing.Id);
+            Require(mobileResponse.StatusCode == HttpStatusCode.NoContent && repeatedMobile.StatusCode == HttpStatusCode.Conflict &&
+                mobileSaved.BildirenId == reporter && mobileSaved.Durum == "Bekliyor" && mobileSaved.Neden == reason,
+                "Mobil bildirim 204 döndürmedi, doğru kimlikle kaydolmadı veya tekrar gönderilebildi.");
+            Require((await reporterClient.GetStringAsync($"/Ilanlar/Bildir/{mobileListing.Id}"))
+                .Contains("bildiriminiz kaydedildi.", StringComparison.Ordinal),
+                "Mobil bildirim web formunda tanınmadı.");
+
+            using var studentModeration = new HttpRequestMessage(HttpMethod.Get, "/api/yonetim/sikayetler");
+            studentModeration.Headers.Authorization = new("Bearer", "reporter");
+            using var denied = await anonymous.SendAsync(studentModeration);
+            using var adminModeration = new HttpRequestMessage(HttpMethod.Get, "/api/yonetim/sikayetler");
+            adminModeration.Headers.Authorization = new("Bearer", "admin");
+            using var pending = await anonymous.SendAsync(adminModeration);
+            Require(denied.StatusCode == HttpStatusCode.Forbidden && pending.StatusCode == HttpStatusCode.OK,
+                "Bekleyen bildirim listesi yönetici yetkisini doğru uygulamadı.");
+            var reports = await pending.Content.ReadFromJsonAsync<List<AdminComplaintResponse>>();
+            Require(reports is not null && reports.Any(report => report.Id == saved.Id) &&
+                reports.Any(report => report.Id == mobileSaved.Id && report.IlanId == mobileListing.Id && report.Neden == reason),
+                "Web veya Flutter bildirimi gerçek yönetim API yanıtında görünmedi.");
+            Console.WriteLine("PASS: Flutter JSON → POST /api/sikayetler 204 → bekleyen yönetici listesi, 400/401/403/404/409 ve web-mobil tek kayıt.");
         }
         finally
         {
@@ -168,6 +215,31 @@ internal static class ListingReportWebDatabaseChecks
         fields["Bildirim.Durum"] = "Incelendi";
         using var content = new FormUrlEncodedContent(fields);
         return await client.PostAsync(path, content);
+    }
+
+    private static async Task<HttpResponseMessage> ApiReportAsync(HttpClient client, string? token, Guid listingId, string reason)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/sikayetler");
+        if (token is not null) request.Headers.Authorization = new("Bearer", token);
+        request.Content = JsonContent.Create(new { ilanId = listingId, neden = reason, bildirenId = Guid.Empty, durum = "Incelendi" });
+        return await client.SendAsync(request);
+    }
+
+    private sealed class ReportAuthTransport(Guid owner, Guid reporter, Guid admin) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var subject = request.Headers.Authorization?.Parameter switch
+            {
+                "owner" => owner,
+                "reporter" => reporter,
+                "admin" => admin,
+                _ => Guid.Empty
+            };
+            return Task.FromResult(subject == Guid.Empty
+                ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = subject }) });
+        }
     }
 
     private static string Token(string html)

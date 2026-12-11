@@ -1,10 +1,11 @@
 using System.ComponentModel.DataAnnotations;
+using FixCampus.Web.Contracts;
 
 namespace FixCampus.Web.Models;
 
 public sealed class ListingReportInput
 {
-    public const int MaxReasonLength = 1000;
+    public const int MaxReasonLength = CreateComplaintRequest.MaxReasonLength;
 
     [Display(Name = "Bildirim nedeni")]
     [Required(ErrorMessage = "Bildirim nedenini yazın.")]
