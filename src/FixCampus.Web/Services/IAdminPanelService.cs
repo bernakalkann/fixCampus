@@ -187,9 +187,9 @@ public sealed class AdminPanelService(
 
         try
         {
-            var normalizedLower = trimmedAd.ToLowerInvariant();
+            var normalizedLower = Controllers.Api.CategoriesController.NormalizeCategoryName(trimmedAd);
             var exists = await db.Kategoriler.AsNoTracking()
-                .AnyAsync(x => x.Tur == normalizedTur && x.Ad.ToLower() == normalizedLower, ct);
+                .AnyAsync(x => x.Tur == normalizedTur && x.Ad.Replace("İ", "i").Replace("I", "ı").ToLower() == normalizedLower, ct);
             if (exists)
             {
                 return new AdminOperationResult(false, "Bu türde aynı adlı bir kategori zaten var.", IsConflict: true);
@@ -247,9 +247,9 @@ public sealed class AdminPanelService(
                 return new AdminOperationResult(false, "İlanı bulunan kategorinin türü değiştirilemez.", IsConflict: true);
             }
 
-            var normalizedLower = trimmedAd.ToLowerInvariant();
+            var normalizedLower = Controllers.Api.CategoriesController.NormalizeCategoryName(trimmedAd);
             var duplicate = await db.Kategoriler.AsNoTracking()
-                .AnyAsync(x => x.Id != id && x.Tur == normalizedTur && x.Ad.ToLower() == normalizedLower, ct);
+                .AnyAsync(x => x.Id != id && x.Tur == normalizedTur && x.Ad.Replace("İ", "i").Replace("I", "ı").ToLower() == normalizedLower, ct);
             if (duplicate)
             {
                 return new AdminOperationResult(false, "Bu türde aynı adlı bir kategori zaten var.", IsConflict: true);
