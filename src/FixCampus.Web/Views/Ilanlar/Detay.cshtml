@@ -173,6 +173,14 @@
                     <div class="p-3 bg-white rounded-3 border" style="line-height: 1.7; white-space: pre-wrap;">@Model.Aciklama</div>
                 </div>
 
+                @if (!Model.IsOwner)
+                {
+                    <a asp-controller="IlanBildirimleri" asp-action="Bildir" asp-route-id="@Model.Id"
+                       class="btn btn-sm btn-outline-secondary mb-4">
+                        <i class="bi bi-flag me-1" aria-hidden="true"></i>İlanı Bildir
+                    </a>
+                }
+
                 <!-- Kayıp & Buluntu Çözüldü Durum Kartı (İlan sahibi için hızlı aksiyon) -->
                 @if (Model.IsOwner && Model.Tur is "Kayip" or "Buluntu")
                 {

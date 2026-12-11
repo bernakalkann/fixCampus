@@ -62,6 +62,7 @@ builder.Services.AddDbContext<FixCampusDbContext>(options =>
         options.UseNpgsql(connection);
 });
 builder.Services.AddScoped<DemoListingReader>();
+builder.Services.AddScoped<ListingReportService>();
 builder.Services.AddScoped<FixCampus.Web.Services.IListingValidator, FixCampus.Web.Services.ListingValidator>();
 builder.Services.AddScoped<FixCampus.Web.Services.IListingService, FixCampus.Web.Services.ListingService>();
 builder.Services.AddScoped<FixCampus.Web.Services.IAdminPanelService, FixCampus.Web.Services.AdminPanelService>();

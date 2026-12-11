@@ -141,19 +141,55 @@ try
     await Check("/api/durum", null, HttpStatusCode.OK);
     var listingPath = "/api/ilanlar/11111111-1111-4111-8111-111111111111";
     foreach (var (path, method) in new[] { ("/api/ilanlar", HttpMethod.Get), (listingPath, HttpMethod.Get),
-        (listingPath + "/cozuldu", HttpMethod.Put),
+        (listingPath + "/cozuldu", HttpMethod.Put), (listingPath + "/aktif", HttpMethod.Put),
         ("/api/ilanlar", HttpMethod.Post), (listingPath, HttpMethod.Put), (listingPath, HttpMethod.Delete),
         (listingPath + "/katilim", HttpMethod.Put), (listingPath + "/katilim", HttpMethod.Delete),
         (listingPath + "/katilimcilar", HttpMethod.Get),
         (listingPath + "/fotograf", HttpMethod.Get), (listingPath + "/fotograf", HttpMethod.Post),
         (listingPath + "/fotograf", HttpMethod.Delete),
-        ("/api/kategoriler", HttpMethod.Get) })
+        ("/api/kategoriler", HttpMethod.Get), ("/api/sikayetler", HttpMethod.Post) })
     {
         await Check(path, null, HttpStatusCode.Unauthorized, method: method);
         await Check(path, "invalid", HttpStatusCode.Unauthorized, method: method);
         await Check(path, "missing-profile", HttpStatusCode.Forbidden, method: method);
         await Check(path, null, HttpStatusCode.Unauthorized, cookie: webCookie, method: method);
     }
+    var categoryPath = "/api/kategoriler/11111111-1111-4111-8111-111111111111";
+    var complaintPath = "/api/yonetim/sikayetler/11111111-1111-4111-8111-111111111111";
+    var validCategoryJson = """{"ad":"Kampüs Yaşamı","tur":"Sosyal"}""";
+    var validReviewJson = """{"gizle":false}""";
+    foreach (var (path, method, json) in new[]
+    {
+        ("/api/kategoriler", HttpMethod.Post, (string?)validCategoryJson),
+        (categoryPath, HttpMethod.Put, (string?)validCategoryJson),
+        (categoryPath, HttpMethod.Delete, (string?)null),
+        ("/api/yonetim/sikayetler", HttpMethod.Get, (string?)null),
+        (complaintPath, HttpMethod.Put, (string?)validReviewJson)
+    })
+    {
+        await Check(path, null, HttpStatusCode.Unauthorized, method: method, json: json);
+        await Check(path, "invalid", HttpStatusCode.Unauthorized, method: method, json: json);
+        await Check(path, null, HttpStatusCode.Unauthorized, cookie: webCookie, method: method, json: json);
+        await Check(path, null, HttpStatusCode.Unauthorized, cookie: adminCookie, method: method, json: json);
+        await Check(path, "missing-profile", HttpStatusCode.Forbidden, method: method, json: json);
+        await Check(path, "unknown-role", HttpStatusCode.Forbidden, method: method, json: json);
+        await Check(path, "student", HttpStatusCode.Forbidden, method: method, json: json);
+        await Check(path, "student", HttpStatusCode.Forbidden, forgedHeaders: true, method: method, json: json);
+        roleStore.AdminRole = AppRoles.Student;
+        await Check(path, "admin", HttpStatusCode.Forbidden, method: method, json: json);
+        roleStore.AdminRole = AppRoles.Administrator;
+        roleStore.Unavailable = true;
+        await Check(path, "admin", HttpStatusCode.ServiceUnavailable, method: method, json: json);
+        roleStore.Unavailable = false;
+        await Check(path, "auth-unavailable", HttpStatusCode.ServiceUnavailable, method: method, json: json);
+    }
+    // Invalid admin management payloads must be rejected with 400 before hitting the database.
+    foreach (var json in new[] { "{}", "null", "{", """{"ad":" ","tur":"Sosyal"}""", """{"ad":"A","tur":"Sosyal"}""", """{"ad":"Geçerli","tur":"Root"}""" })
+    {
+        await Check("/api/kategoriler", "admin", HttpStatusCode.BadRequest, method: HttpMethod.Post, json: json);
+        await Check(categoryPath, "admin", HttpStatusCode.BadRequest, method: HttpMethod.Put, json: json);
+    }
+    await Check("/api/yonetim/sikayetler?durum=Gecersiz", "admin", HttpStatusCode.BadRequest);
     using (var upload = new HttpRequestMessage(HttpMethod.Post, listingPath + "/fotograf"))
     {
         using var form = new MultipartFormDataContent();
@@ -286,14 +322,17 @@ try
         throw new Exception("Swagger Bearer scheme missing.");
     var paths = root.GetProperty("paths");
     foreach (var (path, method, status) in new[] { ("/api/ilanlar", "get", "200"),
-        ("/api/ilanlar/{id}/cozuldu", "put", "200"),
+        ("/api/ilanlar/{id}/cozuldu", "put", "200"), ("/api/ilanlar/{id}/aktif", "put", "200"),
         ("/api/ilanlar", "post", "201"), ("/api/ilanlar/{id}", "get", "200"),
         ("/api/ilanlar/{id}", "put", "200"), ("/api/ilanlar/{id}", "delete", "204"),
         ("/api/ilanlar/{id}/katilim", "put", "200"), ("/api/ilanlar/{id}/katilim", "delete", "200"),
         ("/api/ilanlar/{id}/katilimcilar", "get", "200"),
         ("/api/ilanlar/{id}/fotograf", "get", "200"), ("/api/ilanlar/{id}/fotograf", "post", "201"),
         ("/api/ilanlar/{id}/fotograf", "delete", "204"),
-        ("/api/kategoriler", "get", "200") })
+        ("/api/kategoriler", "get", "200"), ("/api/kategoriler", "post", "201"),
+        ("/api/kategoriler/{id}", "put", "200"), ("/api/kategoriler/{id}", "delete", "204"),
+        ("/api/sikayetler", "post", "204"),
+        ("/api/yonetim/sikayetler", "get", "200"), ("/api/yonetim/sikayetler/{id}", "put", "200") })
     {
         var operation = paths.GetProperty(path).GetProperty(method);
         if (!operation.GetProperty("security")[0].TryGetProperty("Bearer", out _) ||

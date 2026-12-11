@@ -95,7 +95,7 @@ public class FixCampusDbContext(DbContextOptions<FixCampusDbContext> options) : 
             b.Property<Guid>("IlanId").HasColumnType("uuid").IsRequired();
             b.Property<Guid>("BildirenId").HasColumnType("uuid").IsRequired();
             b.Property<string>("Neden").HasColumnType("character varying(1000)").HasMaxLength(1000).IsRequired();
-            b.Property<string>("Durum").HasColumnType("character varying(20)").HasMaxLength(20).IsRequired();
+            b.Property<string>("Durum").HasColumnType("character varying(20)").HasMaxLength(20).IsRequired().IsConcurrencyToken();
             b.Property<DateTimeOffset>("OlusturulmaTarihi").HasColumnType("timestamp with time zone").IsRequired();
             b.HasKey("Id");
             b.HasIndex("IlanId", "BildirenId").IsUnique();
