@@ -147,7 +147,7 @@ try
         (listingPath + "/katilimcilar", HttpMethod.Get),
         (listingPath + "/fotograf", HttpMethod.Get), (listingPath + "/fotograf", HttpMethod.Post),
         (listingPath + "/fotograf", HttpMethod.Delete),
-        ("/api/kategoriler", HttpMethod.Get) })
+        ("/api/kategoriler", HttpMethod.Get), ("/api/sikayetler", HttpMethod.Post) })
     {
         await Check(path, null, HttpStatusCode.Unauthorized, method: method);
         await Check(path, "invalid", HttpStatusCode.Unauthorized, method: method);
@@ -331,6 +331,7 @@ try
         ("/api/ilanlar/{id}/fotograf", "delete", "204"),
         ("/api/kategoriler", "get", "200"), ("/api/kategoriler", "post", "201"),
         ("/api/kategoriler/{id}", "put", "200"), ("/api/kategoriler/{id}", "delete", "204"),
+        ("/api/sikayetler", "post", "204"),
         ("/api/yonetim/sikayetler", "get", "200"), ("/api/yonetim/sikayetler/{id}", "put", "200") })
     {
         var operation = paths.GetProperty(path).GetProperty(method);

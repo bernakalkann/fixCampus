@@ -1,0 +1,51 @@
+@model FixCampus.Web.Models.ListingReportViewModel
+@{
+    ViewData["Title"] = "İlanı Bildir";
+}
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="card border rounded-4 shadow-sm">
+                <div class="card-body p-4">
+                    <h1 class="h4 fw-bold">İlanı Bildir</h1>
+                    @if (Model.Baslik is string title)
+                    {
+                        <p class="text-muted mb-4">@title</p>
+                    }
+
+                    @if (Model.AlreadyReported)
+                    {
+                        <p class="alert alert-info" role="status">Bu ilan için bildiriminiz kaydedildi.</p>
+                    }
+                    else if (Model.Baslik is not null)
+                    {
+                        <form asp-action="Bildir" asp-route-id="@Model.IlanId" method="post">
+                            <div asp-validation-summary="ModelOnly" class="mb-3 text-danger" role="alert"></div>
+                            <div class="mb-3">
+                                <label asp-for="Bildirim.Neden" class="form-label fw-semibold"></label>
+                                <textarea asp-for="Bildirim.Neden" class="form-control" rows="5"
+                                          maxlength="@FixCampus.Web.Models.ListingReportInput.MaxReasonLength"
+                                          required></textarea>
+                                <span asp-validation-for="Bildirim.Neden" class="text-danger small"></span>
+                            </div>
+                            <button type="submit" class="btn btn-danger">Bildirimi Gönder</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <div asp-validation-summary="ModelOnly" class="mb-3 text-danger" role="alert"></div>
+                        <a asp-action="Bildir" asp-route-id="@Model.IlanId" class="btn btn-outline-dark">Tekrar Dene</a>
+                    }
+
+                    <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@Model.IlanId"
+                       class="btn btn-link px-0 mt-3">İlan detayına dön</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
