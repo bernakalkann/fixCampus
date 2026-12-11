@@ -40,7 +40,11 @@ public sealed class CategoriesController(FixCampusDbContext db) : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create(SaveCategoryRequest request, CancellationToken ct)
     {
-        var category = new Kategori { Ad = request.Ad.Trim(), Tur = request.Tur };
+        var trimmedAd = request.Ad.Trim();
+        if (await ExistsAsync(trimmedAd, request.Tur, excludeId: null, ct))
+            return Conflict(new { message = "Bu türde aynı adlı bir kategori zaten var." });
+
+        var category = new Kategori { Ad = trimmedAd, Tur = request.Tur };
         db.Kategoriler.Add(category);
         try
         {
@@ -67,7 +71,11 @@ public sealed class CategoriesController(FixCampusDbContext db) : ControllerBase
         if (category.Tur != request.Tur && await db.Ilanlar.AnyAsync(x => x.KategoriId == id, ct))
             return Conflict(new { message = "İlanı bulunan kategorinin türü değiştirilemez." });
 
-        category.Ad = request.Ad.Trim();
+        var trimmedAd = request.Ad.Trim();
+        if (await ExistsAsync(trimmedAd, request.Tur, excludeId: id, ct))
+            return Conflict(new { message = "Bu türde aynı adlı bir kategori zaten var." });
+
+        category.Ad = trimmedAd;
         category.Tur = request.Tur;
         try
         {
@@ -102,6 +110,21 @@ public sealed class CategoriesController(FixCampusDbContext db) : ControllerBase
             return Conflict(new { message = "İlanı bulunan kategori silinemez." });
         }
         return NoContent();
+    }
+
+    public static string NormalizeCategoryName(string ad) =>
+        ad.Trim()
+            .Replace("İ", "i", StringComparison.Ordinal)
+            .Replace("I", "ı", StringComparison.Ordinal)
+            .ToLowerInvariant();
+
+    private Task<bool> ExistsAsync(string ad, string tur, Guid? excludeId, CancellationToken ct)
+    {
+        var normalized = NormalizeCategoryName(ad);
+        var query = db.Kategoriler.AsNoTracking().Where(x => x.Tur == tur);
+        if (excludeId.HasValue) query = query.Where(x => x.Id != excludeId.Value);
+        return query.AnyAsync(
+            x => x.Ad.Replace("İ", "i").Replace("I", "ı").ToLower() == normalized, ct);
     }
 
     private static bool IsUniqueViolation(DbUpdateException ex) =>
