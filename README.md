@@ -315,3 +315,21 @@ dağıtımda `Supabase__StorageSecretKey` ortam değişkenine ekleyin.
   - İlan sahibinin kayıp/buluntu ilanını detay veya İlanlarım sayfasından onaylı biçimde **Çözüldü olarak işaretle / Yeniden aktif et** (`POST /Ilanlar/Cozuldu/{id}` & `POST /Ilanlar/Aktif/{id}`) aksiyonu.
   - `/Ilanlar` üzerinde birleşik **Kayıp & Buluntu** (`kayipBuluntu=true`) ve **Durum (`Aktif` / `Cozuldu`)** filtreleri.
 - Ayrıntılı belge: [Hafta 6 — Kayıp-Buluntu Etiketleri, Çözüldü Durumu ve Tek Fotoğraf](docs/hafta-06-kayip-buluntu-fotograf.md).
+
+## Hafta 8 — Web hata akışları (Zülfikar Durak)
+
+| Kontrol | Beklenen sonuç |
+|---|---|
+| Oturum açmadan `/Ilanlar/Benim` sayfasına git | Girişten sonra aynı sayfa açılır. Oturumsuz form gönderimi ve kategori isteği `401` döndürür. |
+| Öğrenci hesabıyla `/Admin` sayfasını aç | Erişim engellenir. Yetki sayfası `403` döndürür ve ana sayfaya dönüş sunar. |
+| Olmayan bir ilanı aç | `404` ekranından ilan listesine dönülebilir. |
+| Yeni ilan veya düzenleme formunda başlığı boş gönder | Sunucu `400` döndürür. Metin alanları korunur, hatalı kayıt yazılmaz. Fotoğraf varsa tekrar seçilir. |
+| Kategori yüklenirken bağlantıyı kes, sonra tekrar dene | Eski kategori temizlenir. Kategoriler yüklenene kadar gönderim kapalı kalır. |
+| Oturum doğrulama hizmeti kesildiğinde korumalı sayfayı aç | `503` ekranı tekrar deneme seçeneği sunar. Yetki verilmez. |
+
+Supabase bağlantısı veya yayınlanabilir anahtarı tanımlıysa web girişi gerçek hesap gerektirir.
+Yerel demo oturumu yalnızca iki ayarın da tanımsız olduğu `Development` ortamında kullanılabilir.
+
+`dotnet run --project tests/FixCampus.AuthorizationChecks` komutu oturum ve HTTP hata yanıtlarını,
+`node --test tests/web-errors.test.mjs` komutu ise zaman aşımı, geçersiz JSON ve kategori seçimlerini sınar.
+Formların veritabanına etkisi `FixCampus.DatabaseChecks` içinde boş bir `fixcampus_test` veritabanıyla denetlenir.
