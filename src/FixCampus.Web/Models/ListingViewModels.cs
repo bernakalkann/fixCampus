@@ -85,13 +85,16 @@ public class ListingFormViewModel : IValidatableObject
     [Display(Name = "İlan Fotoğrafı (İsteğe Bağlı)")]
     public IFormFile? Fotograf { get; set; }
 
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
     public IReadOnlyList<CategoryDto> Categories { get; set; } = [];
 
     public DateTime? GetEffectiveBulusmaZamani()
     {
         if (BulusmaTarihiGun.HasValue && BulusmaSaati.HasValue)
         {
-            return BulusmaTarihiGun.Value.Date.Add(BulusmaSaati.Value);
+            var time = BulusmaSaati.Value;
+            return time >= TimeSpan.Zero && time < TimeSpan.FromDays(1)
+                ? BulusmaTarihiGun.Value.Date.Add(time) : null;
         }
 
         if (BulusmaTarihiGun.HasValue || BulusmaSaati.HasValue)
@@ -104,7 +107,7 @@ public class ListingFormViewModel : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (Baslik.Trim().Length < 2)
+        if (string.IsNullOrWhiteSpace(Baslik) || Baslik.Trim().Length < 2)
         {
             yield return new ValidationResult("Başlık en az 2 karakter olmalıdır.", [nameof(Baslik)]);
         }
@@ -176,6 +179,7 @@ public sealed class ListingEditViewModel : ListingFormViewModel
 {
     public Guid Id { get; set; }
     public string Durum { get; set; } = "Aktif";
+    [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
     public string? MevcutFotografUrl { get; set; }
 
     [Display(Name = "Mevcut fotoğrafı kaldır")]

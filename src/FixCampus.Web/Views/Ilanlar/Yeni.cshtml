@@ -22,7 +22,7 @@
                     <form asp-action="Yeni" method="post" enctype="multipart/form-data" novalidate>
                         @Html.AntiForgeryToken()
 
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 small" role="alert"></div>
+                        <div asp-validation-summary="All" class="alert alert-danger rounded-3 small" role="alert"></div>
 
                         <!-- İlan Türü Seçimi -->
                         <div class="mb-4">
@@ -56,17 +56,7 @@
                         <!-- Kategori ve Başlık -->
                         <div class="row g-3 mb-3">
                             <div class="col-md-5">
-                                <label asp-for="KategoriId" class="form-label fw-semibold small">Kategori <span class="text-danger">*</span></label>
-                                <select asp-for="KategoriId" id="kategoriSelect" class="form-select">
-                                    @foreach (var cat in Model.Categories)
-                                    {
-                                        if (cat.Tur == Model.Tur)
-                                        {
-                                            <option value="@cat.Id" data-tur="@cat.Tur" selected="@(Model.KategoriId == cat.Id)">@cat.Ad</option>
-                                        }
-                                    }
-                                </select>
-                                <span asp-validation-for="KategoriId" class="text-danger small"></span>
+                                <partial name="_CategoryField" model="Model" />
                             </div>
 
                             <div class="col-md-7">
@@ -164,7 +154,7 @@
 
                         <div class="d-flex justify-content-end gap-2 pt-3 border-top">
                             <a asp-action="Index" class="btn btn-light border px-4">İptal</a>
-                            <button type="submit" class="btn btn-dark px-4">
+                            <button type="submit" class="btn btn-dark px-4" disabled="@(!Model.Categories.Any(c => c.Tur == Model.Tur))">
                                 <i class="bi bi-check2-circle me-1"></i> İlanı Yayınla
                             </button>
                         </div>
@@ -177,6 +167,7 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/listing-categories.js" asp-append-version="true"></script>
     <partial name="_MeetingFormScriptsPartial" />
     <partial name="_PhotoUploadScriptsPartial" />
     <script>
@@ -187,7 +178,6 @@
             const dateInput = document.getElementById('bulusmaZamaniInput');
             const dayInput = document.getElementById('bulusmaTarihInput');
             const timeInput = document.getElementById('bulusmaSaatInput');
-            const catSelect = document.getElementById('kategoriSelect');
 
             function fillDefaultMeetingIfEmpty() {
                 if (!dayInput || !timeInput || dayInput.value || timeInput.value) return;
@@ -199,7 +189,7 @@
                 timeInput.value = '14:00';
             }
 
-            async function updateTypeUI(selectedType) {
+            function updateTypeUI(selectedType) {
                 if (selectedType === 'Sosyal') {
                     dateContainer.style.display = '';
                     if (photoContainer) photoContainer.style.display = 'none';
@@ -213,23 +203,6 @@
                     if (dayInput) dayInput.value = '';
                     if (timeInput) timeInput.value = '';
                     if (window.fixCampusSyncMeetingDate) window.fixCampusSyncMeetingDate();
-                }
-
-                try {
-                    const res = await fetch(`/Ilanlar/Kategoriler?tur=${encodeURIComponent(selectedType)}`);
-                    if (res.ok) {
-                        const categories = await res.json();
-                        catSelect.innerHTML = '';
-                        categories.forEach((c, idx) => {
-                            const opt = document.createElement('option');
-                            opt.value = c.id;
-                            opt.textContent = c.ad;
-                            if (idx === 0) opt.selected = true;
-                            catSelect.appendChild(opt);
-                        });
-                    }
-                } catch (e) {
-                    console.error('Kategori yüklenemedi:', e);
                 }
             }
 

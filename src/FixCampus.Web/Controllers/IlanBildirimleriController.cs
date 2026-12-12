@@ -59,7 +59,7 @@ public sealed class IlanBildirimleriController(
                                    ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "İlan bildirimi tamamlanamadı: {ListingId}", id);
-            return ServiceUnavailable(model ?? new ListingReportViewModel(id, null));
+            return ServiceUnavailable(model ?? new ListingReportViewModel(id, null) { Bildirim = input ?? new() });
         }
     }
 

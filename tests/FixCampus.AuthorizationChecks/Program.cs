@@ -60,6 +60,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     .AddScheme<AuthenticationSchemeOptions, SupabaseAuthenticationHandler>("Supabase", _ => { });
 builder.Services.AddRateLimiter(options => options.AddPolicy("auth", _ => RateLimitPartition.GetNoLimiter("auth-checks")));
 builder.Services.AddScoped<SupabaseCookieEvents>();
+builder.Services.AddSingleton(System.Reflection.DispatchProxy.Create<IListingService, UnavailableListings>());
 builder.Services.AddCampusAuthorization();
 builder.Services.Replace(ServiceDescriptor.Singleton<IProfileRoleReader>(roleStore));
 var inProcess = args.Contains("--in-process") ? new InProcessServer() : null;

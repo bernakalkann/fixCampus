@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FixCampus.Web.Services;
 
-public sealed record ListingValidationResult(bool IsValid, string? ErrorMessage = null)
+public sealed record ListingValidationResult(bool IsValid, string? ErrorMessage = null, bool IsUnavailable = false)
 {
     public static ListingValidationResult Success() => new(true);
     public static ListingValidationResult Fail(string error) => new(false, error);
@@ -118,9 +118,10 @@ public sealed class ListingValidator(FixCampusDbContext db, TimeProvider? clock 
                 .AsNoTracking()
                 .FirstOrDefaultAsync(k => k.Id == kategoriId, ct);
         }
-        catch
+        catch (Exception ex) when (ex is System.Data.Common.DbException or TimeoutException or InvalidOperationException ||
+                                   ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            return ListingValidationResult.Fail("Kategori doğrulanamadı; veritabanı bağlantısı kurulamadı.");
+            return new(false, "Kategori doğrulanamadı. Biraz sonra tekrar deneyin.", IsUnavailable: true);
         }
 
         if (kategori is null)

@@ -9,6 +9,7 @@ using FixCampus.Web.Controllers;
 using FixCampus.Web.Data;
 using FixCampus.Web.Models;
 using FixCampus.Web.Models.Entities;
+using FixCampus.Web.Networking;
 using FixCampus.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -61,6 +62,7 @@ internal static class ListingReportWebDatabaseChecks
         builder.Services.AddScoped<ListingReportService>();
 
         await using var app = builder.Build();
+        app.UseCampusErrors();
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -98,6 +100,7 @@ internal static class ListingReportWebDatabaseChecks
             Require(form.Contains("name=\"Bildirim.Neden\"", StringComparison.Ordinal) && form.Contains("&lt;ilan&gt;", StringComparison.Ordinal),
                 "Gerçek Razor formu veya güvenli ilan başlığı görüntülenmedi.");
             var ownerToken = Token(ownerDetail);
+            await CheckListingFormsAsync(ownerClient, db, listing, ownerToken);
             var csrf = Token(form);
             using var ownerPost = await SubmitAsync(ownerClient, reportPath, "Kendi ilanım", ownerToken);
             using var hiddenPost = await SubmitAsync(reporterClient, hiddenPath, "Gizli ilan", csrf);
@@ -124,6 +127,9 @@ internal static class ListingReportWebDatabaseChecks
                 Require(submissions.Count(r => IsRedirectTo(r, reportPath)) == 1 &&
                     submissions.Count(r => r.StatusCode == HttpStatusCode.Conflict) == 1,
                     "Eşzamanlı iki bildirim tek kayıtla sonuçlanmadı.");
+                var duplicate = submissions.Single(r => r.StatusCode == HttpStatusCode.Conflict);
+                Require((await HtmlAsync(duplicate)).Contains("Tekrar göndermeniz gerekmiyor"),
+                    "Tekrar bildirimin sonucu kullanıcıya açıklanmadı.");
             }
             finally
             {
@@ -183,6 +189,46 @@ internal static class ListingReportWebDatabaseChecks
         {
             await app.StopAsync();
         }
+    }
+
+    private static async Task CheckListingFormsAsync(HttpClient client, FixCampusDbContext db, Ilan listing, string csrf)
+    {
+        var categories = await client.GetFromJsonAsync<List<CategoryDto>>("/Ilanlar/Kategoriler?tur=kAYiP");
+        Require(categories is not null && categories.Any(c => c.Id == listing.KategoriId) &&
+            categories.All(c => c.Tur == "Kayip"), "İlan formunun kategori listesi hatalı.");
+        var count = await db.Ilanlar.CountAsync();
+        foreach (var path in new[] { "/Ilanlar/Yeni", $"/Ilanlar/Duzenle/{listing.Id}" })
+        {
+            var html = await client.GetStringAsync(path + "?tur=Kayip");
+            Require(html.Contains("id=\"kategoriSelect\"") && html.Contains(listing.KategoriId.ToString()) &&
+                !Regex.IsMatch(html, """<button type="submit"[^>]+disabled"""), "Geçerli ilan formu devre dışı kaldı.");
+            var fields = new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = csrf, ["Tur"] = "Kayip", ["KategoriId"] = listing.KategoriId.ToString(),
+                ["Baslik"] = " ", ["Aciklama"] = "Korunan açıklama", ["Yer"] = "Kütüphane"
+            };
+            using var invalid = await client.PostAsync(path, new FormUrlEncodedContent(fields));
+            var rendered = await HtmlAsync(invalid);
+            Require(invalid.StatusCode == HttpStatusCode.BadRequest && rendered.Contains("Başlık alanı zorunludur") &&
+                rendered.Contains("Korunan açıklama") && rendered.Contains("Kütüphane"),
+                $"Hatalı formda alan mesajı veya girilen değerler kayboldu ({path}, {invalid.StatusCode}).");
+            fields["Baslik"] = "Geçersiz kategori testi";
+            fields["KategoriId"] = Guid.NewGuid().ToString();
+            using var gone = await client.PostAsync(path, new FormUrlEncodedContent(fields));
+            Require(gone.StatusCode == HttpStatusCode.BadRequest && (await HtmlAsync(gone)).Contains("kategori sistemde bulunamadı"),
+                "Silinmiş kategori kullanıcıya açıklanmadı.");
+            fields["KategoriId"] = "invalid-id";
+            using var invalidId = await client.PostAsync(path, new FormUrlEncodedContent(fields));
+            Require(invalidId.StatusCode == HttpStatusCode.BadRequest && (await HtmlAsync(invalidId)).Contains("Geçerli bir kategori seçin"),
+                "Geçersiz kategori için anlaşılır alan mesajı yok.");
+        }
+        Require(count == await db.Ilanlar.CountAsync() &&
+            (await db.Ilanlar.AsNoTracking().SingleAsync(x => x.Id == listing.Id)).Baslik == listing.Baslik,
+            "Geçersiz form bir ilan ekledi veya mevcut kaydı değiştirdi.");
+        using var missing = await client.GetAsync($"/Ilanlar/Detay/{Guid.NewGuid()}");
+        Require(missing.StatusCode == HttpStatusCode.NotFound && (await HtmlAsync(missing)).Contains("İlanlara dön"),
+            "Eksik ilanda güvenli geri dönüş yok.");
+        Console.WriteLine("PASS: Razor ilan formları, kategori kontrolü, veri koruma, hatalı istekte yazmama ve 404.");
     }
 
     private static Ilan NewListing(Guid owner, Guid category, string title, string status) => new()

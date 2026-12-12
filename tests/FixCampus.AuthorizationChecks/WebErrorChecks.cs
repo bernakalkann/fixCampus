@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -42,6 +43,16 @@ internal static class WebErrorChecks
         using var denied = new HttpRequestMessage(HttpMethod.Post, "/Admin/AddCategory");
         denied.Headers.Add("Cookie", studentCookie);
         await CheckAsync(denied, 403, "yetkisi yeterli");
+        using var categories = new HttpRequestMessage(HttpMethod.Get, "/Ilanlar/Kategoriler?tur=Kayip");
+        categories.Headers.Add("Cookie", studentCookie);
+        await CheckAsync(categories, 503, "tekrar deneyin", json: true);
+        using var create = new HttpRequestMessage(HttpMethod.Get, "/Ilanlar/Yeni?tur=Kayip");
+        create.Headers.Add("Cookie", studentCookie);
+        var createHtml = await CheckAsync(create, 503, "Kategoriler yüklenemedi");
+        if (!Regex.IsMatch(createHtml, """<select[^>]+id="kategoriSelect"[^>]+disabled""") ||
+            !Regex.IsMatch(createHtml, """<button type="submit"[^>]+disabled""") ||
+            !createHtml.Contains("Kategorileri tekrar yükle"))
+            throw new Exception("Cannot submit a listing until categories are available.");
         Console.WriteLine("PASS: Web session, form, missing route, connection and JSON error flows.");
     }
 
@@ -56,4 +67,10 @@ internal static class WebErrorChecks
         request.Headers.Add("Cookie", cookie);
         return request;
     }
+}
+
+public class UnavailableListings : DispatchProxy
+{
+    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+        throw new TimeoutException("internal-only");
 }

@@ -44,7 +44,9 @@ internal static class MyListingsChecks
         Check(vm.SelectedTur==null && vm.TotalCount==2,"Boş tür tüm ilanları göstermeli.");
         var before=calls;
         Check(await Controller(null).Benim() is ChallengeResult && await Controller(Guid.Empty).Benim() is ChallengeResult,"Kimliksiz oturum kabul edildi.");
-        Check(await Controller(first).Benim("Root") is BadRequestObjectResult && calls==before,"Geçersiz filtre sorguya gönderildi.");
+        c=Controller(first);
+        Check(await c.Benim("Root") is ViewResult { Model: MyListingsViewModel { ErrorMessage: not null } } &&
+            c.Response.StatusCode==400 && calls==before,"Geçersiz filtre sorguya gönderildi veya hata kartı gösterilmedi.");
         probe.Read=_=>throw new TimeoutException();
         c=Controller(first); vm=(MyListingsViewModel)((ViewResult)await c.Benim("Kayip")).Model!;
         Check(c.Response.StatusCode==503 && vm.ErrorMessage!=null && vm.SelectedTur=="Kayip","Bağlantı hatası boş liste gibi gösterildi.");

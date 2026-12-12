@@ -1,0 +1,32 @@
+@model FixCampus.Web.Models.ListingFormViewModel
+@{
+    var categories = Model.Categories.Where(c => c.Tur == Model.Tur).ToArray();
+    var unavailable = Context.Response.StatusCode == 503;
+}
+<label for="kategoriSelect" class="form-label fw-semibold small">Kategori <span class="text-danger">*</span></label>
+<select asp-for="KategoriId" id="kategoriSelect" class="form-select" aria-describedby="categoryStatus"
+        data-source="@Url.Action("Kategoriler", "Ilanlar")" data-type="@Model.Tur" data-selected="@Model.KategoriId"
+        disabled="@(categories.Length == 0)">
+    @if (categories.Length != 0 && !categories.Any(c => c.Id == Model.KategoriId))
+    {
+        <option value="">Kategori seçin</option>
+    }
+    @foreach (var category in categories)
+    {
+        <option value="@category.Id" selected="@(Model.KategoriId == category.Id)">@category.Ad</option>
+    }
+</select>
+<span asp-validation-for="KategoriId" class="text-danger small"></span>
+<div id="categoryStatus" class="small mt-1 text-danger" role="status" aria-live="polite">
+    @if (categories.Length == 0)
+    {
+        @(unavailable ? "Kategoriler yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin."
+            : "Bu tür için kategori bulunamadı. Başka bir tür seçin veya yöneticiyle iletişime geçin.")
+    }
+</div>
+<button type="button" id="retryCategories" class="btn btn-sm btn-outline-dark mt-1" hidden="@(categories.Length > 0)">
+    Kategorileri tekrar yükle
+</button>
+<a asp-action="Login" asp-controller="Account" target="_blank" rel="noopener" id="categoryLogin" hidden>
+    Yeni sekmede giriş yap
+</a>
