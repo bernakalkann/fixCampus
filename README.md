@@ -305,6 +305,12 @@ gösterilmez. Flutter tarafında bu uçları `ApiAdminService` kullanır.
 - **Bildirilen İlanları İnceleme:** `Bekleyen` / `İncelenenler` / `Tümü` sekmeleriyle canlı şikâyet kuyruğu; onay pencereli **İlanı Gizle** (`Durum = "Gizli"` + şikâyet `Incelendi`) ve **İlanı Koru** (yalnızca şikâyet `Incelendi`) aksiyonları.
 - **Kategori Yönetimi:** Canlı ilan sayacıyla listeleme, tür filtresi, yeni kategori ekleme (`POST /Admin/AddCategory`), modal ile düzenleme (`POST /Admin/EditCategory` — ilanı olan kategoride yalnız ad güncellenebilir, tür kilitlenir) ve kullanılmayan kategori silme (`POST /Admin/DeleteCategory`).
 
+### Hafta 8 — Web Mobil Ekran Uyumu ve Kullanım Akışları (Berke Mahmut Acar)
+
+- **Özel Responsive Stil Katmanı (`wwwroot/css/responsive.css`):** `320px–430px` telefon ve `< 992px` tablet kırılımları için yatay taşma koruması (`overflow-x: clip`), `.text-truncate-2` / `.text-truncate-3` kart kırpmaları, tam genişlik mobil menü arama/aksiyon düzeni, `16px` mobil form girişleri ve `40px` dokunmatik buton hedefleri eklendi.
+- **Mobil Kart Görünümleri & Akış Düzeltmeleri:** `Home/Index` akış filtreleri sarmalayan haplara (`.fc-filter-pills`) taşındı; `Ilanlar/Benim` ve `Admin/Index` ekranlarına telefonlar için yatay kaydırmasız mobil kart listeleri (`d-md-none`) eklendi; `Account/Profile` ekranındaki eski statik `Home/Ads` bağlantısı canlı `Ilanlar/Index` + `Ilanlar/Benim` kısayollarına düzeltildi; `Admin` çift uyarı tekrarı ve `Ilanlar/Detay` sekme başlığı giderildi.
+- Ayrıntılı belge: [Hafta 8 — Web Mobil Ekran Uyumu ve Kullanım Akışı Kontrolü](docs/hafta-08-mobil-uyum.md).
+
 ## Hafta 6 — İlan fotoğrafı API’si (Zülfikar Durak)
 
 Kayıp ve buluntu ilanlarına JPEG, PNG veya WebP biçiminde **tek fotoğraf**
