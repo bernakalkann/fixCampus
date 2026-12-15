@@ -51,17 +51,51 @@ internal static class ManagementApiChecks
             Require(isValid == expectedValid, $"SaveCategoryRequest doğrulaması beklenmedik sonuç verdi: '{ad}' / '{tur}'.");
         }
 
-        // 3. Türkçe büyük/küçük harf normalizasyonu
+        // 3. Türkçe büyük/küçük harf normalizasyonu ve geçerli tür normalizasyonu
         Require(CategoriesController.NormalizeCategoryName(" İletişim ") == "iletişim",
             "Kategori adı Türkçe İ/i normalizasyonunda hatalı.");
         Require(CategoriesController.NormalizeCategoryName("ISINMA") == "ısınma",
             "Kategori adı Türkçe I/ı normalizasyonunda hatalı.");
         Require(CategoriesController.NormalizeCategoryName("Spor") == CategoriesController.NormalizeCategoryName("spor"),
             "Aynı kategori adının farklı harf büyüklükleri eşitlenmelidir.");
+        Require(CategoriesController.NormalizeListingType("sosyal") == "Sosyal" &&
+            CategoriesController.NormalizeListingType(" KAYIP ") == "Kayip" &&
+            CategoriesController.NormalizeListingType("buluntu") == "Buluntu" &&
+            CategoriesController.NormalizeListingType("Root") is null &&
+            CategoriesController.NormalizeListingType(" ") is null,
+            "İlan/kategori tür normalizasyonu geçersiz değerleri reddetmelidir.");
 
-        // 4. EF Core concurrency token ve PostgreSQL SQL çevirisi
+        // 4. EF Core concurrency token, geçersiz tür 400 kontrolü ve PostgreSQL SQL çevirisi
         using var db = new FixCampusDbContext(new DbContextOptionsBuilder<FixCampusDbContext>()
             .UseNpgsql("Host=127.0.0.1;Database=unused;Username=test;Password=test").Options);
+
+        // Geçersiz tür sorgusu veritabanına gitmeden 400 BadRequest dönmelidir.
+        Require(new CategoriesController(db).List("Root").GetAwaiter().GetResult() is BadRequestObjectResult,
+            "GET /api/kategoriler geçersiz türde 400 dönmedi.");
+        var listings = new ListingsController(db)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+                {
+                    User = new System.Security.Claims.ClaimsPrincipal(
+                        new System.Security.Claims.ClaimsIdentity(
+                            [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, Guid.NewGuid().ToString())],
+                            "Supabase"))
+                }
+            }
+        };
+        Require(listings.List(tur: "Root").GetAwaiter().GetResult() is BadRequestObjectResult &&
+            listings.PagedList(tur: "Root").GetAwaiter().GetResult() is BadRequestObjectResult &&
+            listings.MyListings(tur: "Root").GetAwaiter().GetResult() is BadRequestObjectResult,
+            "İlan listeleme uçları geçersiz türde 400 dönmedi.");
+        var anonymousProfile = new ProfileController(db)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() }
+        };
+        Require(anonymousProfile.Get(default).GetAwaiter().GetResult() is UnauthorizedObjectResult &&
+            anonymousProfile.Update(new UpdateProfileRequest { AdSoyad = "Test Kullanıcı" }, default).GetAwaiter().GetResult() is UnauthorizedObjectResult,
+            "Eksik kullanıcı kimliğinde /api/profil 401 dönmedi.");
 
         var listingStatus = db.Model.FindEntityType(typeof(Ilan))?.FindProperty(nameof(Ilan.Durum));
         var complaintStatus = db.Model.FindEntityType(typeof(Sikayet))?.FindProperty(nameof(Sikayet.Durum));
