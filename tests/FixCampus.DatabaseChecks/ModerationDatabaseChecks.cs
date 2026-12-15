@@ -17,6 +17,15 @@ internal static class ModerationDatabaseChecks
         var categories = new CategoriesController(db);
         var moderation = new ModerationController(db);
 
+        // 0. Geçersiz tür filtreleri 400 dönmeli, farklı harf büyüklüğündeki geçerli tür kabul edilmeli
+        Require(await categories.List("Gecersiz", default) is BadRequestObjectResult &&
+            await ownerListings.List(tur: "Gecersiz", ct: default) is BadRequestObjectResult &&
+            await ownerListings.PagedList(tur: "Gecersiz", ct: default) is BadRequestObjectResult &&
+            await ownerListings.MyListings("Gecersiz", default) is BadRequestObjectResult,
+            "Geçersiz tür filtresi 400 BadRequest dönmedi.");
+        Require(await categories.List("sosyal", default) is OkObjectResult,
+            "Küçük harfli geçerli tür filtresi 200 dönmedi.");
+
         // 1. Kategori CRUD, Türkçe büyük/küçük harf duyarsız tekrar engeli ve kullanılan kategori kuralları
         var created = await categories.Create(new SaveCategoryRequest { Ad = "  İletişim Kulübü  ", Tur = "Sosyal" }, default);
         if (created is not ObjectResult { StatusCode: 201, Value: CategoryResponse createdCat } ||

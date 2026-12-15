@@ -63,15 +63,35 @@ Ayrıntılar: [Hafta 1 veri modeli](docs/hafta-01-veri-modeli.md).
 
 ---
 
-## 💻 Projeyi Çalıştırma
+## 💻 Temiz Kurulum, Yapılandırma, Migration ve Çalıştırma (Hafta 8–9)
 
-Depo kökünde PowerShell ile:
+Gereksinimler: **.NET 10 SDK** (`global.json`: `10.0.100` / CI: `10.0.113`), **Git** ve ortak **Supabase** proje ayarları.
 
-```powershell
-dotnet restore fixCampus.slnx
-dotnet build fixCampus.slnx --no-restore
-dotnet run --project src/FixCampus.Web --launch-profile http
-```
+1. **Derleme ve EF Core aracı:**
+   ```sh
+   dotnet tool restore --tool-manifest dotnet-tools.json
+   dotnet restore fixCampus.slnx
+   dotnet build fixCampus.slnx --no-restore
+   ```
+2. **Gizli yapılandırma (`.NET User Secrets` — değerler repoya yazılmaz):**
+   ```sh
+   dotnet user-secrets set "ConnectionStrings:Supabase" "Host=<HOST>;Port=<PORT>;Database=postgres;Username=<USER>;Password=<PASSWORD>;SSL Mode=VerifyFull" --project src/FixCampus.Web
+   dotnet user-secrets set "Supabase:Url" "https://<PROJE>.supabase.co" --project src/FixCampus.Web
+   dotnet user-secrets set "Supabase:PublishableKey" "<PUBLISHABLE_KEY>" --project src/FixCampus.Web
+   dotnet user-secrets set "Supabase:StorageSecretKey" "<STORAGE_SECRET_KEY>" --project src/FixCampus.Web
+   ```
+   *(Ortam değişkeni karşılıkları: `ConnectionStrings__Supabase`, `Supabase__Url`, `Supabase__PublishableKey`, `Supabase__StorageSecretKey`, opsiyonel `Supabase__PhotoBucket` — varsayılan `ilan-fotograflari` private bucket, max 5 MiB, JPEG/PNG/WebP.)*
+3. **EF Core migration uygulama (ortak DB’de 1 kez):**
+   ```sh
+   dotnet ef migrations has-pending-model-changes --project src/FixCampus.Web
+   dotnet ef database update --project src/FixCampus.Web
+   ```
+4. **Örnek kategoriler ve final demo verisi (opsiyonel, idempotent):**
+   Supabase SQL Editor’da [docs/hafta-09-ornek-veri.sql](docs/hafta-09-ornek-veri.sql) çalıştırılabilir. Ayrıntılı temiz kurulum ve final provası rehberi: [Hafta 8–9 Kurulum ve Örnek Veri](docs/hafta-08-09-kurulum-ve-ornek-veri.md).
+5. **Uygulamayı başlatma:**
+   ```sh
+   dotnet run --project src/FixCampus.Web --launch-profile http
+   ```
 
 Uygulama yerel ortamda açıldığında:
 - **Web Portalı & Sayfalar:** `http://localhost:5168/`
@@ -82,16 +102,22 @@ Uygulama yerel ortamda açıldığında:
 
 | Adres | Açıklama |
 |---|---|
-| [GET /api/durum](http://localhost:5168/api/durum) | Uygulamanın çalıştığını bildirir. |
-| [GET /api/ornek/ilanlar](http://localhost:5168/api/ornek/ilanlar) | Sosyal buluşma, kayıp ve buluntu için örnek kayıtları döndürür. |
-| [/swagger](http://localhost:5168/swagger) | Etkileşimli Swagger API dokümantasyonu. |
+| `GET /api/durum` | Uygulamanın çalıştığını bildirir (herkese açık). |
+| `POST /api/auth/kayit`, `giris`, `yenile`, `cikis` | Supabase Auth vekil uçları (hız sınırlı). |
+| `GET/PUT /api/profil` | Oturumlu kullanıcının profil okuma/güncelleme uçları. |
+| `GET/POST/PUT/DELETE /api/kategoriler` | Kategori listeleme (öğrenci) ve CRUD (yalnız yönetici; geçersiz türde `400`, çakışmada `409`). |
+| `GET/POST/PUT/DELETE /api/ilanlar`, `/sayfali`, `/benim` | Filtreli/sayfalı ilan CRUD (geçersiz türde `400`, sahip dışında `403`). |
+| `PUT /api/ilanlar/{id}/cozuldu`, `/aktif` | Kayıp/buluntu durum geçişleri (yalnız sahip). |
+| `PUT/DELETE /api/ilanlar/{id}/katilim`, `GET /katilimcilar` | Sosyal buluşma katılımı ve sahip-özel katılımcı listesi. |
+| `GET/POST/DELETE /api/ilanlar/{id}/fotograf` | Kayıp/buluntu tek fotoğraf saklama (max 5 MiB). |
+| `POST /api/sikayetler` | Öğrenci ilan şikâyet ucu (`204`, tekrar `409`). |
+| `GET/PUT /api/yonetim/sikayetler` | Yönetici şikâyet inceleme ve ilan gizleme (`Yonetici`). |
+| `/swagger` | Etkileşimli Swagger API dokümantasyonu (Bearer Authorize). |
 
-PowerShell ile hızlı kontrol:
-
-```powershell
-Invoke-RestMethod http://localhost:5168/api/durum
-Invoke-RestMethod http://localhost:5168/api/ornek/ilanlar
-```
+### Hafta 8 & 9 — API Düzeltme, Kurulum ve Örnek Veri (Berna Kalkan)
+- `GET /api/kategoriler`, `GET /api/ilanlar`, `GET /api/ilanlar/sayfali` ve `GET /api/ilanlar/benim` uçlarında geçersiz `tur` filtresi artık sessiz boş liste yerine kontrollü `400 BadRequest` döner; geçerli tür adları büyük/küçük harf duyarsız normalleştirilir.
+- `GET/PUT /api/profil` uçlarında eksik/bozuk kullanıcı kimliği için güvenli `401 Unauthorized` kontrolü eklendi.
+- Temiz kurulum, migration, yapılandırma, Storage bucket ve final gösterim verisi rehberi ([docs/hafta-08-09-kurulum-ve-ornek-veri.md](docs/hafta-08-09-kurulum-ve-ornek-veri.md)) ile tekrar çalıştırılabilir örnek veri SQL betiği ([docs/hafta-09-ornek-veri.sql](docs/hafta-09-ornek-veri.sql)) eklendi.
 
 ## Supabase bağlantısı ve tek ilan demosu
 
