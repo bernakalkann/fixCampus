@@ -14,8 +14,9 @@ internal static class MobileResponsivenessChecks
             && responsiveCss.Contains(".text-truncate-3", StringComparison.Ordinal),
             "responsive.css çok satırlı kart metin kırpma sınıflarını (.text-truncate-2/.text-truncate-3) tanımlamalıdır.");
         Require(responsiveCss.Contains("@media (max-width: 991.98px)", StringComparison.Ordinal)
-            && responsiveCss.Contains("@media (max-width: 575.98px)", StringComparison.Ordinal),
-            "responsive.css hem tablet (<992px) hem telefon (<576px) kırılımlarını içermelidir.");
+            && responsiveCss.Contains("@media (max-width: 575.98px)", StringComparison.Ordinal)
+            && responsiveCss.Contains("@media (min-width: 576px)", StringComparison.Ordinal),
+            "responsive.css tablet (<992px), telefon (<576px) ve >=576px kırılımlarını içermelidir.");
         Require(responsiveCss.Contains("font-size: 16px", StringComparison.Ordinal),
             "responsive.css mobil form alanlarında iOS otomatik yakınlaştırmasını önleyen 16px kuralını içermelidir.");
 
@@ -39,8 +40,17 @@ internal static class MobileResponsivenessChecks
             && !homeIndex.Contains("btn-group btn-group-sm", StringComparison.Ordinal),
             "Home/Index.cshtml dar ekranda taşan btn-group yerine sarmalayan fc-filter-pills kullanmalıdır.");
         Require(homeIndex.Contains("fc-feed-thumb", StringComparison.Ordinal)
+            && homeIndex.Contains("fc-feed-thumb-link", StringComparison.Ordinal)
+            && !homeIndex.Contains("w-100 w-sm-auto", StringComparison.Ordinal)
             && homeIndex.Contains("text-truncate-3", StringComparison.Ordinal),
-            "Home/Index.cshtml mobil görsel ve açıklama kırpma sınıflarını kullanmalıdır.");
+            "Home/Index.cshtml masaüstünde taşma yapan w-100 w-sm-auto yerine fc-feed-thumb-link ve mobil kırpma sınıflarını kullanmalıdır.");
+
+        // 3B. Yeni.cshtml ve Duzenle.cshtml mobil tam genişlik form buton satırı
+        var yeni = ReadWebFile("Views", "Ilanlar", "Yeni.cshtml");
+        var duzenle = ReadWebFile("Views", "Ilanlar", "Duzenle.cshtml");
+        Require(yeni.Contains("fc-form-actions", StringComparison.Ordinal)
+            && duzenle.Contains("fc-form-actions", StringComparison.Ordinal),
+            "Yeni.cshtml ve Duzenle.cshtml alt form butonlarında fc-form-actions sınıfını kullanmalıdır.");
 
         // 4. Benim.cshtml ve Admin/Index.cshtml mobil kart listeleri (d-md-none + d-none d-md-block)
         var benim = ReadWebFile("Views", "Ilanlar", "Benim.cshtml");

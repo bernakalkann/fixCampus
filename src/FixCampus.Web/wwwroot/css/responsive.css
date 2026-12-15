@@ -177,6 +177,11 @@ video {
         justify-content: center;
     }
 
+    .fc-feed-thumb-link {
+        display: block;
+        width: 100%;
+    }
+
     .fc-feed-thumb {
         width: 100% !important;
         height: 170px !important;
@@ -216,5 +221,12 @@ video {
 
     .fc-form-actions > .btn {
         width: 100%;
+    }
+}
+
+@media (min-width: 576px) {
+    .fc-feed-thumb-link,
+    .w-sm-auto {
+        width: auto !important;
     }
 }

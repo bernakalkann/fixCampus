@@ -153,7 +153,7 @@
                             <div class="d-flex flex-column flex-sm-row gap-3 align-items-start mb-3">
                                 @if (!string.IsNullOrEmpty(item.IlkFotografUrl))
                                 {
-                                    <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="flex-shrink-0 w-100 w-sm-auto">
+                                    <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@item.Id" class="flex-shrink-0 fc-feed-thumb-link">
                                         <img src="@item.IlkFotografUrl" alt="@item.Baslik" class="rounded-3 border fc-feed-thumb" style="width: 88px; height: 88px; object-fit: cover;" />
                                     </a>
                                 }
