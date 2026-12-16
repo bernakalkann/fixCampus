@@ -143,7 +143,7 @@ internal static class ListingPhotoDatabaseChecks
         if (!condition) throw new Exception(message);
     }
 
-    private sealed class StorageTransport : HttpMessageHandler
+    internal sealed class StorageTransport : HttpMessageHandler
     {
         public ConcurrentDictionary<string, byte[]> Objects { get; } = new();
         public bool RejectNextUploadAfterWriting { get; set; }
