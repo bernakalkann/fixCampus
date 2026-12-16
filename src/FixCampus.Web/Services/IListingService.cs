@@ -12,7 +12,8 @@ public sealed record ListingOperationResult(
     string? ErrorMessage = null,
     bool IsForbidden = false,
     bool IsNotFound = false,
-    Guid? ListingId = null
+    Guid? ListingId = null,
+    bool IsUnavailable = false
 );
 
 public interface IListingService
@@ -262,43 +263,45 @@ public sealed class ListingService(
         string userEmail,
         CancellationToken ct = default)
     {
-        var validation = await validator.ValidateCreateAsync(request, ct);
-        if (!validation.IsValid)
-        {
-            return new ListingOperationResult(false, validation.ErrorMessage);
-        }
-
-        var normalizedTur = request.Tur.Trim();
-        var newListing = new Ilan
-        {
-            Id = Guid.NewGuid(),
-            SahipId = userId,
-            KategoriId = request.KategoriId,
-            Baslik = request.Baslik.Trim(),
-            Aciklama = request.Aciklama.Trim(),
-            Tur = normalizedTur,
-            Yer = request.Yer.Trim(),
-            BulusmaTarihi = normalizedTur == "Sosyal" && request.BulusmaTarihi.HasValue
-                ? request.BulusmaTarihi.Value.ToUniversalTime()
-                : null,
-            Durum = "Aktif",
-            OlusturulmaTarihi = _clock.GetUtcNow()
-        };
-
         try
         {
+            var validation = await validator.ValidateCreateAsync(request, ct);
+            if (!validation.IsValid)
+                return new ListingOperationResult(false, validation.ErrorMessage, IsUnavailable: validation.IsUnavailable);
+
+            var normalizedTur = request.Tur.Trim();
+            var newListing = new Ilan
+            {
+                Id = Guid.NewGuid(),
+                SahipId = userId,
+                KategoriId = request.KategoriId,
+                Baslik = request.Baslik.Trim(),
+                Aciklama = request.Aciklama.Trim(),
+                Tur = normalizedTur,
+                Yer = request.Yer.Trim(),
+                BulusmaTarihi = normalizedTur == "Sosyal" && request.BulusmaTarihi.HasValue
+                    ? request.BulusmaTarihi.Value.ToUniversalTime()
+                    : null,
+                Durum = "Aktif",
+                OlusturulmaTarihi = _clock.GetUtcNow()
+            };
+
             await EnsureProfileExistsAsync(userId, userDisplayName, userEmail, ct);
 
             db.Ilanlar.Add(newListing);
             await db.SaveChangesAsync(ct);
             return new ListingOperationResult(true, ListingId: newListing.Id);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsWriteFailure(ex, ct))
         {
             logger.LogError(ex, "İlan veritabanına kaydedilemedi.");
-            return new ListingOperationResult(false, "İlan veritabanına kaydedilemedi. Lütfen veritabanı bağlantınızı kontrol edip tekrar deneyin.");
+            return new ListingOperationResult(false, "İlanın kaydedildiği doğrulanamadı. Tekrar göndermeden önce İlanlarım sayfasını kontrol edin.", IsUnavailable: true);
         }
     }
+
+    private static bool IsWriteFailure(Exception ex, CancellationToken ct) =>
+        ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException ||
+        ex is OperationCanceledException && !ct.IsCancellationRequested;
 
     public async Task<ListingOperationResult> UpdateListingAsync(
         Guid id,
@@ -333,7 +336,7 @@ public sealed class ListingService(
             var validation = await validator.ValidateUpdateAsync(request with { Tur = effectiveTur }, ilan.Tur, ct);
             if (!validation.IsValid)
             {
-                return new ListingOperationResult(false, validation.ErrorMessage);
+                return new ListingOperationResult(false, validation.ErrorMessage, IsUnavailable: validation.IsUnavailable);
             }
 
             ilan.Baslik = request.Baslik.Trim();
@@ -348,10 +351,10 @@ public sealed class ListingService(
             await db.SaveChangesAsync(ct);
             return new ListingOperationResult(true, ListingId: ilan.Id);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsWriteFailure(ex, ct))
         {
             logger.LogError(ex, "İlan güncellenirken veritabanı hatası oluştu: {ListingId}", id);
-            return new ListingOperationResult(false, "İlan veritabanında güncellenemedi. Lütfen tekrar deneyin.");
+            return new ListingOperationResult(false, "İlan veritabanında güncellenemedi. Lütfen tekrar deneyin.", IsUnavailable: true);
         }
     }
 
@@ -430,10 +433,10 @@ public sealed class ListingService(
         {
             return await SetLostFoundStatusAsync(id, currentUserId, resolved.Value, ct);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsWriteFailure(ex, ct))
         {
             logger.LogError(ex, "İlan durumu güncellenemedi: {ListingId}", id);
-            return new ListingOperationResult(false, "İlan durumu güncellenemedi. Lütfen tekrar deneyin.");
+            return new ListingOperationResult(false, "İlan durumu güncellenemedi. Lütfen tekrar deneyin.", IsUnavailable: true);
         }
     }
 
@@ -556,13 +559,13 @@ public sealed class ListingService(
         catch (InvalidOperationException ex) when (ex.Message.Contains("Supabase Storage", StringComparison.OrdinalIgnoreCase))
         {
             logger.LogWarning(ex, "Fotoğraf yüklenemedi; Supabase Storage yapılandırması eksik: {ListingId}", listingId);
-            return new ListingOperationResult(false, "Fotoğraf saklama servisi (Supabase Storage) yapılandırılmamış. Lütfen User Secrets içine 'Supabase:StorageSecretKey' değerini ekleyin veya fotoğrafsız devam edin.");
+            return new ListingOperationResult(false, "Fotoğraf hizmeti şu anda kullanılamıyor. Biraz sonra tekrar deneyin veya fotoğrafsız devam edin.", IsUnavailable: true);
         }
         catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException or HttpRequestException ||
                                    ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "İlan fotoğrafı yüklenemedi: {ListingId}", listingId);
-            return new ListingOperationResult(false, "Fotoğraf yüklenirken bir hata oluştu. Lütfen tekrar deneyin.");
+            return new ListingOperationResult(false, "Fotoğraf yüklenirken bir hata oluştu. Lütfen tekrar deneyin.", IsUnavailable: true);
         }
     }
 
@@ -613,7 +616,7 @@ public sealed class ListingService(
                                    ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "İlan fotoğrafı silinemedi: {ListingId}", listingId);
-            return new ListingOperationResult(false, "Fotoğraf silinemedi. Lütfen tekrar deneyin.");
+            return new ListingOperationResult(false, "Fotoğraf silinemedi. Lütfen tekrar deneyin.", IsUnavailable: true);
         }
     }
 
@@ -794,7 +797,7 @@ public sealed class ListingService(
                 await db.SaveChangesAsync(ct);
             }
         }
-        catch (Exception pEx)
+        catch (Exception pEx) when (pEx is not OperationCanceledException)
         {
             logger.LogWarning(pEx, "Profil otomatik oluşturulurken hata oluştu.");
         }

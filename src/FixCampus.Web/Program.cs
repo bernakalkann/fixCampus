@@ -99,6 +99,7 @@ else
 app.UseStaticFiles();
 app.UseRouting();
 app.UseLocalFlutterCors();
+app.UseCampusErrors();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();

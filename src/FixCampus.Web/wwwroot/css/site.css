@@ -200,3 +200,6 @@ main {
 .fc-footer-links a:hover {
     color: var(--fc-dark);
 }
+
+.validation-summary-valid { display: none; }
+.validation-summary-errors ul { margin-bottom: 0; }

@@ -9,9 +9,14 @@ namespace FixCampus.Web.Controllers.Api;
 
 [ApiController, Authorize(AuthenticationSchemes = "Supabase"), Route("api/profil")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
 public sealed class ProfileController(FixCampusDbContext db) : ControllerBase
 {
     [HttpGet]
+    [EndpointSummary("Giriş yapan kullanıcının profil bilgilerini getirir.")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
         if (!TryUserId(out var id)) return Unauthorized(new { message = "Geçerli kullanıcı oturumu gerekli." });
@@ -22,6 +27,9 @@ public sealed class ProfileController(FixCampusDbContext db) : ControllerBase
     }
 
     [HttpPut]
+    [EndpointSummary("Giriş yapan kullanıcının profilini oluşturur veya günceller.")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Update(UpdateProfileRequest request, CancellationToken ct)
     {
         if (!TryUserId(out var id)) return Unauthorized(new { message = "Geçerli kullanıcı oturumu gerekli." });

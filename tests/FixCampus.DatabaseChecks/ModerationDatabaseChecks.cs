@@ -137,7 +137,7 @@ internal static class ModerationDatabaseChecks
             hiddenItem.Durum == "Incelendi" && hiddenItem.IlanDurum == "Gizli",
             "İlan gizleme işlemi beklenen yanıtı dönmedi.");
 
-        var reviewed = await moderation.ListComplaints("Incelendi", default);
+        var reviewed = await moderation.ListComplaints("incelendi", default);
         Require(reviewed is OkObjectResult { Value: List<AdminComplaintResponse> reviewedList } &&
             reviewedList.Any(x => x.Id == keepComplaint.Id && x.IlanDurum == "Aktif") &&
             reviewedList.Any(x => x.Id == hideComplaint.Id && x.IlanDurum == "Gizli"),

@@ -1,10 +1,8 @@
 using System.Data.Common;
-using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using FixCampus.Models;
 using FixCampus.Web.Models;
 using FixCampus.Web.Services;
 
@@ -95,6 +93,6 @@ public class HomeController : Controller
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()
     {
-        return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+        return StatusCode(StatusCodes.Status500InternalServerError);
     }
 }
