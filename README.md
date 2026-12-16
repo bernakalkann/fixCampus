@@ -359,3 +359,27 @@ Yerel demo oturumu yalnızca iki ayarın da tanımsız olduğu `Development` ort
 `dotnet run --project tests/FixCampus.AuthorizationChecks` komutu oturum ve HTTP hata yanıtlarını,
 `node --test tests/web-errors.test.mjs` komutu ise zaman aşımı, geçersiz JSON ve kategori seçimlerini sınar.
 Formların veritabanına etkisi `FixCampus.DatabaseChecks` içinde boş bir `fixcampus_test` veritabanıyla denetlenir.
+
+## Hafta 9 — API kontrolü (Zülfikar Durak)
+
+Web projesini `Development` ortamında `dotnet run --project src/FixCampus.Web --launch-profile http -- --Demo:Seed=false` ile başlatın.
+İkinci terminalde aşağıdaki kontrollerden birini çalıştırın.
+
+| Komut | Kapsam |
+|---|---|
+| `dotnet run --project tests/FixCampus.LiveChecks -- --swagger-only` | Hesap istemeden API durumu, Swagger, Bearer/JWT, yanıt kodları ve fotoğraf formu |
+| `dotnet run --project tests/FixCampus.LiveChecks` | İki öğrenciyle ilan CRUD, İlanlarım, katılım, çözüldü ve yeniden aktif etme, şikâyet ve yetki kontrolleri |
+| `dotnet run --project tests/FixCampus.LiveChecks -- --full` | Önceki kontroller, fotoğraf yükleme/indirme/silme, yöneticiyle şikâyet inceleme ve kategori CRUD |
+
+Varsayılan adres `http://127.0.0.1:5168`. Farklı bir yerel adresi `--` sonrasında seçeneklerden önce yazabilirsiniz.
+Hesaplı modlar web uygulamasının bağlı olduğu veritabanına geçici kayıt yazar. İki farklı öğrenci test hesabı kullanın.
+Tam kontrol ayrıca bir yönetici test hesabı ve yapılandırılmış fotoğraf deposu gerektirir.
+Şifreleri yalnızca terminal istediğinde girin. Araç açtığı oturumları kapatır ve oluşturduğu test kayıtlarını temizler.
+
+Swagger provasında ilk öğrenciyle bir kayıp ilanı oluşturun. İkinci öğrenciyle aynı ilanı değiştirmeyi deneyin (`403`),
+ardından `POST /api/sikayetler` ile bildirin (`204`). Yöneticiyle `GET /api/yonetim/sikayetler` listesinden
+bu bildirimin kimliğini alın. `PUT /api/yonetim/sikayetler/{id}` için `{"gizle":false}` gönderin.
+Kaydın `?durum=Incelendi` listesine geçtiğini gösterin. İlk öğrenciyle deneme ilanını silin.
+
+`FixCampus.DatabaseChecks` iki hesaplı ve tam senaryoyu boş bir yerel `fixcampus_test` veritabanında da çalıştırır.
+Bu testte gerçek HTTP ve PostgreSQL kullanılır. Supabase Auth ve Storage yanıtları yerel olarak taklit edilir.
