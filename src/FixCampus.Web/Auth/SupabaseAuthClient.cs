@@ -6,6 +6,11 @@ namespace FixCampus.Web.Auth;
 
 public sealed class SupabaseAuthClient(HttpClient http, IConfiguration configuration)
 {
+    public static bool CanUseOfflineDemo(IWebHostEnvironment environment, IConfiguration settings) =>
+        environment.IsDevelopment() && string.IsNullOrWhiteSpace(settings.GetConnectionString("Supabase")) &&
+        (string.IsNullOrWhiteSpace(settings["Supabase:PublishableKey"]) ||
+         settings["Supabase:PublishableKey"] is "SUPABASE_KEYINIZ" or "SUPABASE_PUBLISHABLE_KEY");
+
     public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path,
         object? body = null, string? token = null, CancellationToken ct = default)
     {

@@ -6,6 +6,7 @@
     <p>Ortak Supabase veritabanına kaydedilmiş ilanı görüntüle.</p>
     <button id="reload" class="btn btn-primary" type="button">İlanı yenile</button>
     <p id="status" class="mt-3" role="status" aria-live="polite"></p>
+    <a asp-controller="Account" asp-action="Login" id="demoLogin" hidden>Giriş yap</a>
     <article id="listing" class="border rounded p-4 mt-3" hidden>
         <span class="badge bg-success align-self-start">Supabase · Kalıcı kayıt</span>
         <h2 id="title" class="mt-3"></h2>
@@ -18,6 +19,7 @@
         </dl>
     </article>
 </section>
+@section Scripts {
 <script>
 (() => {
     const button = document.getElementById('reload');
@@ -26,19 +28,26 @@
     async function load() {
         button.disabled = true;
         card.hidden = true;
+        const login = document.getElementById('demoLogin');
+        login.hidden = true;
         status.textContent = 'İlan yükleniyor…';
         try {
-            const response = await fetch('/api/veritabani/ornek-ilan', { cache: 'no-store' });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.title || 'İlan yüklenemedi.');
+            const result = await loadCampusJson('@Url.Content("~/api/veritabani/ornek-ilan")',
+                data => ['id', 'baslik', 'aciklama', 'yer', 'kategori', 'tur', 'durum']
+                    .every(key => typeof data?.[key] === 'string'));
+            if (result.error) {
+                login.hidden = result.status !== 401;
+                status.textContent = result.status === 404
+                    ? 'Örnek ilan bulunamadı. Kayıt eklendiğinde ilanı yenileyin.' : result.error;
+                return;
+            }
+            const data = result.data;
             for (const [id, value] of Object.entries({
                 title: data.baslik, description: data.aciklama, location: data.yer,
                 category: data.kategori, state: data.tur + ' / ' + data.durum, identity: data.id
             })) document.getElementById(id).textContent = value;
             card.hidden = false;
             status.textContent = 'İlan veritabanından okundu.';
-        } catch (error) {
-            status.textContent = error.message || 'Sunucuya bağlanılamadı.';
         } finally {
             button.disabled = false;
         }
@@ -47,3 +56,4 @@
     load();
 })();
 </script>
+}

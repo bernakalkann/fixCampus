@@ -36,18 +36,11 @@
                         <input type="hidden" asp-for="Id" />
                         <input type="hidden" asp-for="Tur" />
 
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 small" role="alert"></div>
+                        <div asp-validation-summary="All" class="alert alert-danger rounded-3 small" role="alert"></div>
 
                         <div class="row g-3 mb-3">
                             <div class="@(Model.Tur is "Kayip" or "Buluntu" ? "col-md-7" : "col-md-12")">
-                                <label asp-for="KategoriId" class="form-label fw-semibold small">Kategori <span class="text-danger">*</span></label>
-                                <select asp-for="KategoriId" class="form-select">
-                                    @foreach (var cat in Model.Categories.Where(c => c.Tur == Model.Tur))
-                                    {
-                                        <option value="@cat.Id" selected="@(Model.KategoriId == cat.Id)">@cat.Ad</option>
-                                    }
-                                </select>
-                                <span asp-validation-for="KategoriId" class="text-danger small"></span>
+                                <partial name="_CategoryField" model="Model" />
                             </div>
 
                             @if (Model.Tur is "Kayip" or "Buluntu")
@@ -176,7 +169,7 @@
 
                         <div class="d-flex justify-content-end gap-2 pt-3 border-top">
                             <a asp-action="Detay" asp-route-id="@Model.Id" class="btn btn-light border px-4">Vazgeç</a>
-                            <button type="submit" class="btn btn-dark px-4">
+                            <button type="submit" class="btn btn-dark px-4" disabled="@(!Model.Categories.Any(c => c.Tur == Model.Tur))">
                                 <i class="bi bi-check-lg me-1"></i> Değişiklikleri Kaydet
                             </button>
                         </div>
@@ -189,6 +182,7 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/listing-categories.js" asp-append-version="true"></script>
     <partial name="_MeetingFormScriptsPartial" />
     <partial name="_PhotoUploadScriptsPartial" />
 }

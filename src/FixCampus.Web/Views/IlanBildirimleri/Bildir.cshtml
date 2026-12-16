@@ -14,11 +14,15 @@
                         <p class="text-muted mb-4">@title</p>
                     }
 
-                    @if (Model.AlreadyReported)
+                    @if (Model.AlreadyReported && Context.Response.StatusCode == 409)
+                    {
+                        <p class="alert alert-info" role="status">Bu ilanı daha önce bildirdiniz. Tekrar göndermeniz gerekmiyor.</p>
+                    }
+                    else if (Model.AlreadyReported)
                     {
                         <p class="alert alert-info" role="status">Bu ilan için bildiriminiz kaydedildi.</p>
                     }
-                    else if (Model.Baslik is not null)
+                    else if (Model.Baslik is not null || Context.Request.Method == "POST")
                     {
                         <form asp-action="Bildir" asp-route-id="@Model.IlanId" method="post">
                             <div asp-validation-summary="ModelOnly" class="mb-3 text-danger" role="alert"></div>

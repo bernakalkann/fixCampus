@@ -17,6 +17,10 @@ public sealed class IlanlarController(
     TimeProvider? clock = null) : Controller
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private static readonly string[] ListingTypes = ["Sosyal", "Kayip", "Buluntu"];
+
+    private static string? NormalizeType(string? type) =>
+        Array.Find(ListingTypes, value => string.Equals(value, type?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     // GET: /Ilanlar
     [HttpGet]
@@ -36,7 +40,16 @@ public sealed class IlanlarController(
             _ => null
         };
 
-        var effectiveTur = kayipBuluntu ? null : tur;
+        var effectiveTur = kayipBuluntu ? null : NormalizeType(tur);
+        if (!ModelState.IsValid || (!kayipBuluntu && !string.IsNullOrWhiteSpace(tur) && effectiveTur is null))
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            return View(new ListingListViewModel
+            {
+                ErrorMessage = "Arama filtresi geçersiz. Filtreleri temizleyip aramayı tekrar deneyin.",
+                SearchQuery = q
+            });
+        }
 
         try
         {
@@ -69,7 +82,7 @@ public sealed class IlanlarController(
 
             return View(vm);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsLoadFailure(ex, ct))
         {
             logger.LogError(ex, "İlan listesi yüklenirken veritabanı hatası oluştu.");
             Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
@@ -112,10 +125,15 @@ public sealed class IlanlarController(
             return Challenge();
         }
 
-        var selectedType = new[] { "Sosyal", "Kayip", "Buluntu" }
-            .FirstOrDefault(value => string.Equals(value, tur?.Trim(), StringComparison.OrdinalIgnoreCase));
+        var selectedType = NormalizeType(tur);
         if (!string.IsNullOrWhiteSpace(tur) && selectedType is null)
-            return BadRequest("Geçersiz ilan türü.");
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            return View(new MyListingsViewModel
+            {
+                ErrorMessage = "Geçersiz ilan türü. Filtreyi kaldırıp tüm ilanlarınızı görmek için tekrar deneyin."
+            });
+        }
 
         try
         {
@@ -137,7 +155,7 @@ public sealed class IlanlarController(
 
             return View(vm);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsLoadFailure(ex, ct))
         {
             logger.LogError(ex, "Kullanıcı ilanları yüklenirken veritabanı hatası oluştu.");
             Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
@@ -179,7 +197,7 @@ public sealed class IlanlarController(
             logger.LogWarning(ex, "İlan durumu eşzamanlı olarak değişti: {ListingId}", id);
             TempData["ResolveError"] = "İlan değişti. Güncel durumu kontrol edip tekrar deneyin.";
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsLoadFailure(ex, ct))
         {
             logger.LogError(ex, "İlan durumu kaydedilemedi: {ListingId}", id);
             TempData["ResolveError"] = "İlan durumu kaydedilemedi. Tekrar deneyin.";
@@ -194,7 +212,7 @@ public sealed class IlanlarController(
     [HttpGet]
     public async Task<IActionResult> Yeni([FromQuery] string? tur = "Sosyal", CancellationToken ct = default)
     {
-        var selectedTur = tur is "Sosyal" or "Kayip" or "Buluntu" ? tur : "Sosyal";
+        var selectedTur = NormalizeType(tur) ?? "Sosyal";
         var categories = await SafeGetCategoriesAsync(null, ct);
         var defaultCat = categories.FirstOrDefault(c => c.Tur == selectedTur)?.Id ?? Guid.Empty;
         var defaultMeeting = selectedTur == "Sosyal"
@@ -232,8 +250,7 @@ public sealed class IlanlarController(
 
         if (!ModelState.IsValid)
         {
-            model.Categories = await SafeGetCategoriesAsync(null, ct);
-            return View(model);
+            return await FormErrorAsync(model, ct);
         }
 
         var request = new CreateListingRequest(
@@ -250,9 +267,8 @@ public sealed class IlanlarController(
         var result = await listingService.CreateListingAsync(request, userId.Value, userName, userEmail, ct);
         if (!result.Success || !result.ListingId.HasValue)
         {
-            ModelState.AddModelError(string.Empty, result.ErrorMessage ?? "İlan veritabanına kaydedilemedi.");
-            model.Categories = await SafeGetCategoriesAsync(null, ct);
-            return View(model);
+            ModelState.AddModelError(string.Empty, result.ErrorMessage ?? "İlan kaydedilemedi.");
+            return await FormErrorAsync(model, ct, result);
         }
 
         if (model.Fotograf is not null)
@@ -266,10 +282,14 @@ public sealed class IlanlarController(
 
             if (!photoResult.Success)
             {
-                await listingService.DeleteListingAsync(result.ListingId.Value, userId.Value, false, CancellationToken.None);
+                var rollback = await listingService.DeleteListingAsync(result.ListingId.Value, userId.Value, false, CancellationToken.None);
+                if (!rollback.Success && !rollback.IsNotFound)
+                {
+                    TempData["ErrorMessage"] = "Fotoğraf yüklenemedi ve ilan geri alınamadı. Yeni ilan oluşturmadan önce ilanlarınızı kontrol edin.";
+                    return RedirectToAction(nameof(Benim));
+                }
                 ModelState.AddModelError(nameof(model.Fotograf), photoResult.ErrorMessage ?? "Fotoğraf yüklenemedi.");
-                model.Categories = await SafeGetCategoriesAsync(null, ct);
-                return View(model);
+                return await FormErrorAsync(model, ct, photoResult);
             }
         }
 
@@ -334,7 +354,19 @@ public sealed class IlanlarController(
             return Challenge();
         }
 
-        var existing = await listingService.GetListingByIdAsync(id, userId, IsAdmin(), ct);
+        model.Id = id;
+        ListingDetailResponse? existing;
+        try
+        {
+            existing = await listingService.GetListingByIdAsync(id, userId, IsAdmin(), ct);
+        }
+        catch (Exception ex) when (IsLoadFailure(ex, ct))
+        {
+            logger.LogWarning(ex, "Düzenlenecek ilan okunamadı: {ListingId}", id);
+            ModelState.AddModelError(string.Empty, "İlanın güncel bilgilerine ulaşılamadı. Değişiklikler kaydedilmedi. Tekrar deneyin.");
+            Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return await FormErrorAsync(model, ct);
+        }
         if (existing is null)
         {
             return NotFound();
@@ -345,10 +377,12 @@ public sealed class IlanlarController(
             return Forbid();
         }
 
-        if (string.IsNullOrWhiteSpace(model.Tur))
-        {
-            model.Tur = existing.Tur;
-        }
+        if (!string.IsNullOrWhiteSpace(model.Tur) && model.Tur != existing.Tur)
+            ModelState.AddModelError(string.Empty, "İlan türü değiştirilemez. Bilgileri kontrol edin.");
+        model.Tur = existing.Tur;
+        ModelState.Remove(nameof(model.Tur));
+        if (existing.Tur is "Kayip" or "Buluntu" && model.Durum is not ("Aktif" or "Cozuldu"))
+            ModelState.AddModelError(nameof(model.Durum), "Aktif veya çözüldü durumlarından birini seçin.");
 
         model.MevcutFotografUrl = existing.Fotograflar.FirstOrDefault();
 
@@ -357,9 +391,7 @@ public sealed class IlanlarController(
 
         if (!ModelState.IsValid)
         {
-            model.Id = id;
-            model.Categories = await SafeGetCategoriesAsync(null, ct);
-            return View(model);
+            return await FormErrorAsync(model, ct);
         }
 
         var request = new UpdateListingRequest(
@@ -384,9 +416,7 @@ public sealed class IlanlarController(
         if (!result.Success)
         {
             ModelState.AddModelError(string.Empty, result.ErrorMessage ?? "Güncelleme başarısız oldu.");
-            model.Id = id;
-            model.Categories = await SafeGetCategoriesAsync(null, ct);
-            return View(model);
+            return await FormErrorAsync(model, ct, result);
         }
 
         if (existing.Tur is "Kayip" or "Buluntu" &&
@@ -398,9 +428,8 @@ public sealed class IlanlarController(
             if (!statusRes.Success)
             {
                 ModelState.AddModelError(nameof(model.Durum), statusRes.ErrorMessage ?? "İlan durumu güncellenemedi.");
-                model.Id = id;
-                model.Categories = await SafeGetCategoriesAsync(null, ct);
-                return View(model);
+                ModelState.AddModelError(string.Empty, "İlan metni kaydedildi. Tamamlanamayan işlemi aşağıda kontrol edin.");
+                return await FormErrorAsync(model, ct, statusRes);
             }
         }
 
@@ -410,9 +439,8 @@ public sealed class IlanlarController(
             if (!photoRes.Success)
             {
                 ModelState.AddModelError(nameof(model.Fotograf), photoRes.ErrorMessage ?? "Fotoğraf güncellenemedi.");
-                model.Id = id;
-                model.Categories = await SafeGetCategoriesAsync(null, ct);
-                return View(model);
+                ModelState.AddModelError(string.Empty, "İlan metni kaydedildi. Tamamlanamayan işlemi aşağıda kontrol edin.");
+                return await FormErrorAsync(model, ct, photoRes);
             }
         }
         else if (model.FotografiKaldir && existing.Fotograflar.Count > 0)
@@ -421,9 +449,8 @@ public sealed class IlanlarController(
             if (!delPhotoRes.Success)
             {
                 ModelState.AddModelError(nameof(model.Fotograf), delPhotoRes.ErrorMessage ?? "Fotoğraf kaldırılamadı.");
-                model.Id = id;
-                model.Categories = await SafeGetCategoriesAsync(null, ct);
-                return View(model);
+                ModelState.AddModelError(string.Empty, "İlan metni kaydedildi. Tamamlanamayan işlemi aşağıda kontrol edin.");
+                return await FormErrorAsync(model, ct, delPhotoRes);
             }
         }
 
@@ -603,8 +630,13 @@ public sealed class IlanlarController(
     [HttpGet]
     public async Task<IActionResult> Kategoriler([FromQuery] string? tur = null, CancellationToken ct = default)
     {
-        var items = await SafeGetCategoriesAsync(tur, ct);
-        return Json(items);
+        var selectedType = NormalizeType(tur);
+        if (!string.IsNullOrWhiteSpace(tur) && selectedType is null)
+            return BadRequest();
+        var items = await SafeGetCategoriesAsync(selectedType, ct);
+        return Response.StatusCode == StatusCodes.Status503ServiceUnavailable
+            ? StatusCode(StatusCodes.Status503ServiceUnavailable)
+            : Json(items);
     }
 
     private async Task ValidateUploadedPhotoAsync(IFormFile? file, string? tur, CancellationToken ct)
@@ -644,6 +676,26 @@ public sealed class IlanlarController(
         if (extension is null)
         {
             ModelState.AddModelError(nameof(ListingFormViewModel.Fotograf), "Geçerli bir JPEG (.jpg/.jpeg), PNG (.png) veya WebP (.webp) fotoğrafı yükleyin.");
+        }
+    }
+
+    private void LocalizeBindingErrors(ListingFormViewModel model)
+    {
+        // Binding errors on the split fields would otherwise only appear on hidden inputs.
+        foreach (var (key, message) in new[]
+        {
+            (nameof(model.KategoriId), "Geçerli bir kategori seçin."),
+            (nameof(model.BulusmaTarihiGun), "Geçerli bir buluşma tarihi seçin."),
+            (nameof(model.BulusmaSaati), "Geçerli bir buluşma saati seçin."),
+            (nameof(model.BulusmaZamani), "Geçerli bir buluşma tarihi ve saati seçin.")
+        })
+        {
+            if (ModelState.TryGetValue(key, out var field) && field.Errors.Count > 0 && field.RawValue is not null &&
+                (key != nameof(model.BulusmaZamani) || model.BulusmaZamani is null && !string.IsNullOrEmpty(field.AttemptedValue)))
+            {
+                field.Errors.Clear();
+                ModelState.AddModelError(key, message);
+            }
         }
     }
 
@@ -693,15 +745,35 @@ public sealed class IlanlarController(
         return null;
     }
 
+    private async Task<IActionResult> FormErrorAsync(ListingFormViewModel model, CancellationToken ct,
+        ListingOperationResult? result = null)
+    {
+        if (result?.IsNotFound == true) return NotFound();
+        if (result?.IsForbidden == true) return Forbid();
+
+        LocalizeBindingErrors(model);
+        Response.StatusCode = result?.IsUnavailable == true || Response.StatusCode == StatusCodes.Status503ServiceUnavailable
+            ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status400BadRequest;
+        if (model.Fotograf is not null)
+            ModelState.AddModelError(string.Empty, "Fotoğraf eklemek istiyorsanız dosyayı tekrar seçin.");
+        model.Categories = await SafeGetCategoriesAsync(null, ct);
+        return View(model);
+    }
+
+    private static bool IsLoadFailure(Exception ex, CancellationToken ct) =>
+        ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException ||
+        ex is OperationCanceledException && !ct.IsCancellationRequested;
+
     private async Task<IReadOnlyList<CategoryDto>> SafeGetCategoriesAsync(string? tur, CancellationToken ct)
     {
         try
         {
             return await listingService.GetCategoriesAsync(tur, ct);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsLoadFailure(ex, ct))
         {
             logger.LogError(ex, "Kategoriler yüklenirken veritabanı hatası oluştu.");
+            Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             return [];
         }
     }
