@@ -64,14 +64,21 @@ internal static class ManagementApiChecks
             CategoriesController.NormalizeListingType("Root") is null &&
             CategoriesController.NormalizeListingType(" ") is null,
             "İlan/kategori tür normalizasyonu geçersiz değerleri reddetmelidir.");
+        Require(ModerationController.NormalizeComplaintStatus("bekliyor") == "Bekliyor" &&
+            ModerationController.NormalizeComplaintStatus(" INCELENDI ") == "Incelendi" &&
+            ModerationController.NormalizeComplaintStatus("Gecersiz") is null &&
+            ModerationController.NormalizeComplaintStatus(" ") is null,
+            "Şikâyet durum normalizasyonu geçersiz değerleri reddetmelidir.");
 
         // 4. EF Core concurrency token, geçersiz tür 400 kontrolü ve PostgreSQL SQL çevirisi
         using var db = new FixCampusDbContext(new DbContextOptionsBuilder<FixCampusDbContext>()
             .UseNpgsql("Host=127.0.0.1;Database=unused;Username=test;Password=test").Options);
 
-        // Geçersiz tür sorgusu veritabanına gitmeden 400 BadRequest dönmelidir.
+        // Geçersiz tür/durum sorgusu veritabanına gitmeden 400 BadRequest dönmelidir.
         Require(new CategoriesController(db).List("Root").GetAwaiter().GetResult() is BadRequestObjectResult,
             "GET /api/kategoriler geçersiz türde 400 dönmedi.");
+        Require(new ModerationController(db).ListComplaints("Gecersiz").GetAwaiter().GetResult() is BadRequestObjectResult,
+            "GET /api/yonetim/sikayetler geçersiz durum filtresinde 400 dönmedi.");
         var listings = new ListingsController(db)
         {
             ControllerContext = new ControllerContext

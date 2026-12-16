@@ -9,18 +9,23 @@ namespace FixCampus.Web.Controllers.Api;
 
 [ApiController, Route("api/yonetim"), Authorize(Policy = AppPolicies.AdministratorAccess)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(StatusCodes.Status403Forbidden)]
+[ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
 public sealed class ModerationController(FixCampusDbContext db) : ControllerBase
 {
     [HttpGet("sikayetler")]
-    [EndpointSummary("Bekleyen şikâyetleri ilan ve kullanıcı bilgileriyle listeler.")]
+    [EndpointSummary("Bekleyen veya incelenen şikâyetleri ilan ve kullanıcı bilgileriyle listeler.")]
     [ProducesResponseType<List<AdminComplaintResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ListComplaints([FromQuery] string durum = "Bekliyor", CancellationToken ct = default)
     {
-        if (durum is not ("Bekliyor" or "Incelendi"))
+        var normalizedDurum = NormalizeComplaintStatus(durum);
+        if (normalizedDurum is null)
             return BadRequest(new { message = "Durum Bekliyor veya Incelendi olmalıdır." });
 
         var complaints = await db.Sikayetler.AsNoTracking()
-            .Where(x => x.Durum == durum)
+            .Where(x => x.Durum == normalizedDurum)
             .OrderBy(x => x.OlusturulmaTarihi)
             .Select(x => new AdminComplaintResponse(x.Id, x.IlanId, x.Ilan.Baslik,
                 x.Ilan.Tur, x.Ilan.Durum, x.Ilan.Sahip.AdSoyad, x.Bildiren.AdSoyad,
@@ -28,6 +33,13 @@ public sealed class ModerationController(FixCampusDbContext db) : ControllerBase
             .ToListAsync(ct);
         return Ok(complaints);
     }
+
+    public static string? NormalizeComplaintStatus(string? durum) => durum?.Trim() switch
+    {
+        var value when string.Equals(value, "Bekliyor", StringComparison.OrdinalIgnoreCase) => "Bekliyor",
+        var value when string.Equals(value, "Incelendi", StringComparison.OrdinalIgnoreCase) => "Incelendi",
+        _ => null
+    };
 
     [HttpPut("sikayetler/{id:guid}")]
     [EndpointSummary("Şikâyeti incelendi olarak kapatır ve isteğe bağlı olarak ilanı gizler.")]

@@ -71,7 +71,9 @@ dotnet ef database update --project src/FixCampus.Web
    - Sağlık Kontrolü: `http://localhost:5168/api/durum`
 2. Web arayüzünden **Kayıt Ol** ile en az 3 test hesabı hazır tutun: **Öğrenci 1**, **Öğrenci 2** ve **Yönetici**.
 3. Supabase **Table Editor → `Profiller`** tablosunda yalnızca yönetici hesabının `Rol` sütununu `Yonetici` olarak ayarlayın (diğerleri `Ogrenci` kalır).
-4. Örnek kategorileri ve `[Final Demo]` ilanlarını yüklemek için [hafta-09-ornek-veri.sql](hafta-09-ornek-veri.sql) dosyasını Supabase **SQL Editor**’da çalıştırın (idempotenttir; mevcut kayıtları silmez veya çoğaltmaz).
+4. Örnek kategorileri, `[Final Demo]` ilanlarını, 1 örnek katılımı ve yönetici paneli için 1 bekleyen örnek şikâyeti yüklemek için [hafta-09-ornek-veri.sql](hafta-09-ornek-veri.sql) dosyasını Supabase **SQL Editor**’da çalıştırın (idempotenttir; mevcut kayıtları silmez veya çoğaltmaz).
+5. **Örnek fotoğraflı ilan (Storage):** SQL betiği yalnızca veritabanı satırlarını ekler; final gösteriminden önce Öğrenci 1 hesabıyla Web veya Mobil arayüzden en az bir Kayıp/Buluntu ilanına örnek fotoğraf yükleyerek `ilan-fotograflari` Storage akışını hazır tutun.
+6. **Swagger Bearer yetkilendirme:** `/swagger` üzerinde korumalı uçları test etmek için önce `POST /api/auth/giris` ile giriş yapın, dönen `access_token` değerini sağ üstteki **Authorize** penceresine yapıştırıp doğrulayın.
 
 ---
 
