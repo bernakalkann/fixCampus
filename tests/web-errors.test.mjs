@@ -53,7 +53,8 @@ test('category failure blocks a stale selection, retry works and the last chosen
         addEventListener: (name, handler) => { events[name] = handler; }
     };
     const select = {
-        form, dataset: { source: '/Ilanlar/Kategoriler' }, options: ['stale'],
+        form, dataset: { source: '/Ilanlar/Kategoriler', type: 'Kayip', selected: 'deleted-id',
+            emptyMessage: 'Kategorileri tekrar yükleyin.' }, options: ['stale'],
         replaceChildren() { this.options = []; }, add(option) { this.options.push(option); }
     };
     const retry = { addEventListener: (_, handler) => { events.retry = handler; } };
@@ -72,9 +73,22 @@ test('category failure blocks a stale selection, retry works and the last chosen
     app.fetch = async () => Response.json([]);
     await events.retry();
     assert.ok(submit.disabled && !retry.hidden);
+    assert.equal(nodes.categoryStatus.textContent, select.dataset.emptyMessage);
     app.fetch = async () => response('Kayip');
     await events.retry();
+    assert.equal(select.options[0].value, '');
+    assert.ok(submit.disabled && !select.disabled);
+    let prevented = false;
+    select.focus = () => {};
+    events.submit({ preventDefault() { prevented = true; } });
+    assert.ok(prevented);
+    select.value = select.options[1].value;
+    events.change({ target: select });
     assert.ok(!select.disabled && !submit.disabled && retry.hidden && nodes.categoryLogin.hidden);
+    select.dataset.selected = 'Kayip-id';
+    await events.retry();
+    assert.equal(select.options[0].value, 'Kayip-id');
+    assert.ok(!submit.disabled);
     let finish;
     app.fetch = () => new Promise(resolve => { finish = resolve; });
     change('Sosyal');

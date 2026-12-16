@@ -6,6 +6,7 @@
     const retry = document.getElementById('retryCategories');
     const login = document.getElementById('categoryLogin');
     let generation = 0;
+    if (select.disabled || !select.value) submit.disabled = true;
 
     async function load(type) {
         // Ignore slow responses for a previously selected type, even after A → B → A.
@@ -21,23 +22,36 @@
         if (request !== generation) return;
 
         if (!result.data?.length) {
-            status.textContent = result.error || 'Bu tür için kategori bulunamadı. Başka bir tür seçin veya yöneticiyle iletişime geçin.';
+            status.textContent = result.error || select.dataset.emptyMessage;
             retry.hidden = false;
             login.hidden = result.status !== 401;
             return;
         }
+        const missing = previous && !result.data.some(category => category.id === previous);
+        if (missing) select.add(new Option('Kategori seçin', '', true, true));
         for (const category of result.data) {
             select.add(new Option(category.ad, category.id, false, category.id === previous));
         }
-        select.disabled = submit.disabled = false;
-        status.textContent = '';
+        select.disabled = false;
+        submit.disabled = Boolean(missing);
+        status.textContent = missing ? 'Geçerli bir kategori seçin.' : '';
     }
 
     form.addEventListener('submit', event => {
-        if (select.disabled) event.preventDefault();
+        if (select.disabled || !select.value) {
+            event.preventDefault();
+            if (!select.disabled) {
+                status.textContent = 'Geçerli bir kategori seçin.';
+                select.focus();
+            }
+        }
     });
     form.addEventListener('change', event => {
         if (event.target.name === 'Tur' && event.target.checked) load(event.target.value);
+        if (event.target === select && !select.disabled) {
+            submit.disabled = !select.value;
+            status.textContent = select.value ? '' : 'Geçerli bir kategori seçin.';
+        }
     });
     retry.addEventListener('click', () => load(form.elements.namedItem('Tur').value));
 })();

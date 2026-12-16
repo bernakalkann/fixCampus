@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -42,6 +43,7 @@ internal static class ListingReportWebDatabaseChecks
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Supabase:Url"] = "https://report-tests.example",
+            ["ConnectionStrings:Supabase"] = connection,
             ["Supabase:PublishableKey"] = "test-publishable-key"
         });
         builder.Services.AddControllersWithViews();
@@ -55,7 +57,9 @@ internal static class ListingReportWebDatabaseChecks
         using var authHttp = new HttpClient(new ReportAuthTransport(owner, reporter, admin.Id));
         builder.Services.AddSingleton(new SupabaseAuthClient(authHttp, builder.Configuration));
         builder.Services.AddCampusAuthorization();
-        builder.Services.AddDbContext<FixCampusDbContext>(options => options.UseNpgsql(connection));
+        var timeouts = new WriteTimeouts();
+        builder.Services.AddDbContext<FixCampusDbContext>(options => options.UseNpgsql(connection)
+            .AddInterceptors(timeouts, new SaveTimeouts(timeouts)));
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddScoped<IListingValidator, ListingValidator>();
         builder.Services.AddScoped<IListingService, ListingService>();
@@ -101,6 +105,7 @@ internal static class ListingReportWebDatabaseChecks
                 "Gerçek Razor formu veya güvenli ilan başlığı görüntülenmedi.");
             var ownerToken = Token(ownerDetail);
             await CheckListingFormsAsync(ownerClient, db, listing, ownerToken);
+            await CheckWriteFailuresAsync(ownerClient, db, listing, ownerToken, timeouts);
             var csrf = Token(form);
             using var ownerPost = await SubmitAsync(ownerClient, reportPath, "Kendi ilanım", ownerToken);
             using var hiddenPost = await SubmitAsync(reporterClient, hiddenPath, "Gizli ilan", csrf);
@@ -215,7 +220,10 @@ internal static class ListingReportWebDatabaseChecks
             fields["Baslik"] = "Geçersiz kategori testi";
             fields["KategoriId"] = Guid.NewGuid().ToString();
             using var gone = await client.PostAsync(path, new FormUrlEncodedContent(fields));
-            Require(gone.StatusCode == HttpStatusCode.BadRequest && (await HtmlAsync(gone)).Contains("kategori sistemde bulunamadı"),
+            var goneHtml = await HtmlAsync(gone);
+            Require(gone.StatusCode == HttpStatusCode.BadRequest && goneHtml.Contains("kategori sistemde bulunamadı") &&
+                goneHtml.Contains("<option value=\"\">Kategori seçin</option>") &&
+                goneHtml.Contains("Başka bir tür seçin") == path.EndsWith("/Yeni", StringComparison.Ordinal),
                 "Silinmiş kategori kullanıcıya açıklanmadı.");
             fields["KategoriId"] = "invalid-id";
             using var invalidId = await client.PostAsync(path, new FormUrlEncodedContent(fields));
@@ -231,6 +239,83 @@ internal static class ListingReportWebDatabaseChecks
         Console.WriteLine("PASS: Razor ilan formları, kategori kontrolü, veri koruma, hatalı istekte yazmama ve 404.");
     }
 
+    private static async Task CheckWriteFailuresAsync(HttpClient client, FixCampusDbContext db, Ilan listing,
+        string csrf, WriteTimeouts timeouts)
+    {
+        var profile = await db.Profiller.AsNoTracking().SingleAsync(p => p.Id == listing.SahipId);
+        var membership = profile.OlusturulmaTarihi.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+        var count = await db.Ilanlar.CountAsync();
+        timeouts.Enabled = true;
+        try
+        {
+            foreach (var (name, status) in new[] { ("X", 400), ("Korunan Ad", 503) })
+            {
+                using var result = await client.PostAsync("/Account/Profile", new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["__RequestVerificationToken"] = csrf, ["FullName"] = name, ["StudentNo"] = "99999999",
+                    ["MemberSince"] = "fake-date", ["Role"] = "Yonetici"
+                }));
+                var html = await HtmlAsync(result);
+                Require((int)result.StatusCode == status && html.Contains(membership) && html.Contains("12345678") &&
+                    html.Contains($"value=\"{name}\"") && !html.Contains("fake-date") && !html.Contains("99999999"),
+                    $"Profil bilgileri hata dönüşünde korunmadı ({result.StatusCode}).");
+            }
+
+            foreach (var (path, status) in new[] { ("/Ilanlar/Yeni", "Aktif"),
+                ($"/Ilanlar/Duzenle/{listing.Id}", "Aktif"), ($"/Ilanlar/Duzenle/{listing.Id}", "Cozuldu") })
+            {
+                timeouts.FailSave = status == "Aktif";
+                var title = timeouts.FailSave ? "Korunan başlık" : listing.Baslik;
+                using var response = await client.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["__RequestVerificationToken"] = csrf, ["Tur"] = "Kayip", ["KategoriId"] = listing.KategoriId.ToString(),
+                    ["Baslik"] = title, ["Aciklama"] = listing.Aciklama, ["Yer"] = listing.Yer, ["Durum"] = status
+                }));
+                var html = await HtmlAsync(response);
+                Require(response.StatusCode == HttpStatusCode.ServiceUnavailable && html.Contains("id=\"kategoriSelect\"") &&
+                    html.Contains(title) && html.Contains(listing.Aciklama) && html.Contains("tekrar", StringComparison.OrdinalIgnoreCase),
+                    $"Zaman aşımında form kayboldu ({path}, {status}, {response.StatusCode}).");
+            }
+        }
+        finally { timeouts.Enabled = false; }
+        var saved = await db.Ilanlar.AsNoTracking().SingleAsync(x => x.Id == listing.Id);
+        Require(timeouts.SaveFailures == 2 && timeouts.SqlFailures == 2 && saved.Durum == listing.Durum &&
+            saved.Baslik == listing.Baslik && await db.Ilanlar.CountAsync() == count, "Yazma hatası denetimi eksik.");
+        Console.WriteLine("PASS: profil 400/503, e-posta yedeği, üyelik tarihi ve üç yazma zaman aşımında form koruması.");
+    }
+
+    private sealed class WriteTimeouts : DbCommandInterceptor
+    {
+        public bool Enabled, FailSave;
+        public int SqlFailures, SaveFailures;
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command,
+            CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Enabled && (command.CommandText.Contains("INSERT INTO \"Profiller\"") ||
+                            command.CommandText.Contains("UPDATE \"Ilanlar\"")))
+            {
+                SqlFailures++;
+                throw new TaskCanceledException("Simulated database timeout");
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private sealed class SaveTimeouts(WriteTimeouts timeouts) : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (timeouts.Enabled && timeouts.FailSave)
+            {
+                timeouts.SaveFailures++;
+                throw new TaskCanceledException("Simulated save timeout");
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+
     private static Ilan NewListing(Guid owner, Guid category, string title, string status) => new()
     {
         SahipId = owner, KategoriId = category, Tur = "Kayip", Baslik = title,
@@ -243,7 +328,8 @@ internal static class ListingReportWebDatabaseChecks
         if (userId is { } user)
         {
             var identity = new ClaimsIdentity(
-                [new(ClaimTypes.NameIdentifier, user.ToString()), new(ClaimTypes.Role, AppRoles.Student)],
+                [new(ClaimTypes.NameIdentifier, user.ToString()), new(ClaimTypes.Role, AppRoles.Student),
+                 new(ClaimTypes.Email, "12345678@ogrenci.ankara.edu.tr")],
                 CookieAuthenticationDefaults.AuthenticationScheme);
             var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), CookieAuthenticationDefaults.AuthenticationScheme);
             handler.CookieContainer.Add(address, new Cookie(AuthCookie, options.TicketDataFormat.Protect(ticket), "/"));

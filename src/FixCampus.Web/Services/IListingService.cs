@@ -263,43 +263,45 @@ public sealed class ListingService(
         string userEmail,
         CancellationToken ct = default)
     {
-        var validation = await validator.ValidateCreateAsync(request, ct);
-        if (!validation.IsValid)
-        {
-            return new ListingOperationResult(false, validation.ErrorMessage, IsUnavailable: validation.IsUnavailable);
-        }
-
-        var normalizedTur = request.Tur.Trim();
-        var newListing = new Ilan
-        {
-            Id = Guid.NewGuid(),
-            SahipId = userId,
-            KategoriId = request.KategoriId,
-            Baslik = request.Baslik.Trim(),
-            Aciklama = request.Aciklama.Trim(),
-            Tur = normalizedTur,
-            Yer = request.Yer.Trim(),
-            BulusmaTarihi = normalizedTur == "Sosyal" && request.BulusmaTarihi.HasValue
-                ? request.BulusmaTarihi.Value.ToUniversalTime()
-                : null,
-            Durum = "Aktif",
-            OlusturulmaTarihi = _clock.GetUtcNow()
-        };
-
         try
         {
+            var validation = await validator.ValidateCreateAsync(request, ct);
+            if (!validation.IsValid)
+                return new ListingOperationResult(false, validation.ErrorMessage, IsUnavailable: validation.IsUnavailable);
+
+            var normalizedTur = request.Tur.Trim();
+            var newListing = new Ilan
+            {
+                Id = Guid.NewGuid(),
+                SahipId = userId,
+                KategoriId = request.KategoriId,
+                Baslik = request.Baslik.Trim(),
+                Aciklama = request.Aciklama.Trim(),
+                Tur = normalizedTur,
+                Yer = request.Yer.Trim(),
+                BulusmaTarihi = normalizedTur == "Sosyal" && request.BulusmaTarihi.HasValue
+                    ? request.BulusmaTarihi.Value.ToUniversalTime()
+                    : null,
+                Durum = "Aktif",
+                OlusturulmaTarihi = _clock.GetUtcNow()
+            };
+
             await EnsureProfileExistsAsync(userId, userDisplayName, userEmail, ct);
 
             db.Ilanlar.Add(newListing);
             await db.SaveChangesAsync(ct);
             return new ListingOperationResult(true, ListingId: newListing.Id);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsWriteFailure(ex, ct))
         {
             logger.LogError(ex, "İlan veritabanına kaydedilemedi.");
             return new ListingOperationResult(false, "İlanın kaydedildiği doğrulanamadı. Tekrar göndermeden önce İlanlarım sayfasını kontrol edin.", IsUnavailable: true);
         }
     }
+
+    private static bool IsWriteFailure(Exception ex, CancellationToken ct) =>
+        ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException ||
+        ex is OperationCanceledException && !ct.IsCancellationRequested;
 
     public async Task<ListingOperationResult> UpdateListingAsync(
         Guid id,
@@ -349,7 +351,7 @@ public sealed class ListingService(
             await db.SaveChangesAsync(ct);
             return new ListingOperationResult(true, ListingId: ilan.Id);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsWriteFailure(ex, ct))
         {
             logger.LogError(ex, "İlan güncellenirken veritabanı hatası oluştu: {ListingId}", id);
             return new ListingOperationResult(false, "İlan veritabanında güncellenemedi. Lütfen tekrar deneyin.", IsUnavailable: true);
@@ -431,7 +433,7 @@ public sealed class ListingService(
         {
             return await SetLostFoundStatusAsync(id, currentUserId, resolved.Value, ct);
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException or InvalidOperationException)
+        catch (Exception ex) when (IsWriteFailure(ex, ct))
         {
             logger.LogError(ex, "İlan durumu güncellenemedi: {ListingId}", id);
             return new ListingOperationResult(false, "İlan durumu güncellenemedi. Lütfen tekrar deneyin.", IsUnavailable: true);
@@ -795,7 +797,7 @@ public sealed class ListingService(
                 await db.SaveChangesAsync(ct);
             }
         }
-        catch (Exception pEx)
+        catch (Exception pEx) when (pEx is not OperationCanceledException)
         {
             logger.LogWarning(pEx, "Profil otomatik oluşturulurken hata oluştu.");
         }
