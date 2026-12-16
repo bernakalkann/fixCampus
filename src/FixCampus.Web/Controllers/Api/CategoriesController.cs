@@ -16,6 +16,7 @@ public sealed class CategoriesController(FixCampusDbContext db) : ControllerBase
     [HttpGet]
     [EndpointSummary("İlan formunda kullanılacak kategori kimliklerini ve türlerini listeler.")]
     [ProducesResponseType<List<CategoryResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
@@ -24,7 +25,9 @@ public sealed class CategoriesController(FixCampusDbContext db) : ControllerBase
         var query = db.Kategoriler.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(tur))
         {
-            var normalizedTur = tur.Trim();
+            var normalizedTur = NormalizeListingType(tur);
+            if (normalizedTur is null)
+                return BadRequest(new { message = "Kategori türü Sosyal, Kayip veya Buluntu olmalıdır." });
             query = query.Where(x => x.Tur == normalizedTur);
         }
 
@@ -111,6 +114,14 @@ public sealed class CategoriesController(FixCampusDbContext db) : ControllerBase
         }
         return NoContent();
     }
+
+    public static string? NormalizeListingType(string? tur) => tur?.Trim() switch
+    {
+        var value when string.Equals(value, "Sosyal", StringComparison.OrdinalIgnoreCase) => "Sosyal",
+        var value when string.Equals(value, "Kayip", StringComparison.OrdinalIgnoreCase) => "Kayip",
+        var value when string.Equals(value, "Buluntu", StringComparison.OrdinalIgnoreCase) => "Buluntu",
+        _ => null
+    };
 
     public static string NormalizeCategoryName(string ad) =>
         ad.Trim()

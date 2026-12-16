@@ -14,7 +14,7 @@ public sealed class ProfileController(FixCampusDbContext db) : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        var id = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        if (!TryUserId(out var id)) return Unauthorized(new { message = "Geçerli kullanıcı oturumu gerekli." });
         var profile = await db.Profiller.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
         if (profile is null) return NotFound(new { message = "Profil bulunamadı. PUT /api/profil ile adınızı kaydedin." });
         return Ok(new { profile.Id, profile.AdSoyad, profile.Bolum, profile.Sinif, profile.Rol, profile.OlusturulmaTarihi,
@@ -24,7 +24,7 @@ public sealed class ProfileController(FixCampusDbContext db) : ControllerBase
     [HttpPut]
     public async Task<IActionResult> Update(UpdateProfileRequest request, CancellationToken ct)
     {
-        var id = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        if (!TryUserId(out var id)) return Unauthorized(new { message = "Geçerli kullanıcı oturumu gerekli." });
         var name = request.AdSoyad.Trim();
         if (name.Length < 2) return BadRequest(new { message = "Ad soyad en az 2 karakter olmalıdır." });
         var bolum = request.Bolum?.Trim();
@@ -41,4 +41,7 @@ public sealed class ProfileController(FixCampusDbContext db) : ControllerBase
             """, ct);
         return await Get(ct);
     }
+
+    private bool TryUserId(out Guid id) =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out id) && id != Guid.Empty;
 }

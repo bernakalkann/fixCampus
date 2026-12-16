@@ -22,6 +22,7 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
     [HttpGet]
     [EndpointSummary("Gizli olmayan ilanları filtreli ve sayfalı olarak listeler.")]
     [ProducesResponseType<List<ListingResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> List(
         [FromQuery] string? tur = null,
         [FromQuery] Guid? kategoriId = null,
@@ -30,7 +31,15 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
         [FromQuery] int? sayfaBoyutu = null,
         CancellationToken ct = default)
     {
-        var query = ListingQueries.Filter(db.Ilanlar.AsNoTracking(), db.Database.IsNpgsql(), tur, kategoriId, q, visibleAtUtc: (clock ?? TimeProvider.System).GetUtcNow());
+        string? normalizedTur = null;
+        if (!string.IsNullOrWhiteSpace(tur))
+        {
+            normalizedTur = CategoriesController.NormalizeListingType(tur);
+            if (normalizedTur is null)
+                return BadRequest(new { message = "İlan türü Sosyal, Kayip veya Buluntu olmalıdır." });
+        }
+
+        var query = ListingQueries.Filter(db.Ilanlar.AsNoTracking(), db.Database.IsNpgsql(), normalizedTur, kategoriId, q, visibleAtUtc: (clock ?? TimeProvider.System).GetUtcNow());
         if (sayfa.HasValue || sayfaBoyutu.HasValue)
         {
             var (page, pageSize) = ListingQueries.Normalize(sayfa, sayfaBoyutu);
@@ -42,6 +51,7 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
     [HttpGet("sayfali")]
     [EndpointSummary("Filtrelenmiş ilanları toplam kayıt ve sayfa bilgisiyle getirir.")]
     [ProducesResponseType<ListingPageResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> PagedList(
         [FromQuery] string? tur = null,
         [FromQuery] Guid? kategoriId = null,
@@ -52,7 +62,15 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
         [FromQuery] bool aktifSosyal = false,
         CancellationToken ct = default)
     {
-        var query = ListingQueries.Filter(db.Ilanlar.AsNoTracking(), db.Database.IsNpgsql(), tur, kategoriId, q, kayipBuluntu, aktifSosyal, (clock ?? TimeProvider.System).GetUtcNow());
+        string? normalizedTur = null;
+        if (!string.IsNullOrWhiteSpace(tur))
+        {
+            normalizedTur = CategoriesController.NormalizeListingType(tur);
+            if (normalizedTur is null)
+                return BadRequest(new { message = "İlan türü Sosyal, Kayip veya Buluntu olmalıdır." });
+        }
+
+        var query = ListingQueries.Filter(db.Ilanlar.AsNoTracking(), db.Database.IsNpgsql(), normalizedTur, kategoriId, q, kayipBuluntu, aktifSosyal, (clock ?? TimeProvider.System).GetUtcNow());
         var (page, pageSize) = ListingQueries.Normalize(sayfa, sayfaBoyutu);
         var total = await query.CountAsync(ct);
         var items = await Project(ListingQueries.Page(query, page, pageSize)).ToListAsync(ct);
@@ -63,6 +81,7 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
     [HttpGet("benim")]
     [EndpointSummary("Giriş yapan kullanıcının kendi aktif ilanlarını listeler.")]
     [ProducesResponseType<List<ListingResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> MyListings([FromQuery] string? tur = null, CancellationToken ct = default)
     {
         if (!TryUserId(out var userId)) return Unauthorized();
@@ -71,7 +90,9 @@ public sealed class ListingsController(FixCampusDbContext db, TimeProvider? cloc
 
         if (!string.IsNullOrWhiteSpace(tur))
         {
-            var normalizedTur = tur.Trim();
+            var normalizedTur = CategoriesController.NormalizeListingType(tur);
+            if (normalizedTur is null)
+                return BadRequest(new { message = "İlan türü Sosyal, Kayip veya Buluntu olmalıdır." });
             query = query.Where(x => x.Tur == normalizedTur);
         }
 
