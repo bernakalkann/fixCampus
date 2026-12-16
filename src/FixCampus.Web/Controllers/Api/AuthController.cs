@@ -28,6 +28,9 @@ public sealed class AuthController(SupabaseAuthClient auth) : ControllerBase
         Forward("token?grant_type=refresh_token", new { refresh_token = request.RefreshToken }, ct);
 
     [Authorize(AuthenticationSchemes = "Supabase"), HttpPost("cikis")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
         try
