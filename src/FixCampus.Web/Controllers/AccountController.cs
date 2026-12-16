@@ -65,11 +65,7 @@ public class AccountController : Controller
             return LocalRedirect(GetSafeReturnUrl(returnUrl));
         }
 
-        if (!Url.IsLocalUrl(returnUrl))
-        {
-            ModelState.Remove(nameof(returnUrl));
-            returnUrl = null;
-        }
+        returnUrl = LocalReturnUrl(returnUrl);
         ViewData["ReturnUrl"] = returnUrl;
         return View(new LoginViewModel { ReturnUrl = returnUrl });
     }
@@ -78,6 +74,7 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(LoginViewModel model)
     {
+        model.ReturnUrl = LocalReturnUrl(model.ReturnUrl);
         ViewData["ReturnUrl"] = model.ReturnUrl;
 
         if (!ModelState.IsValid)
@@ -184,6 +181,7 @@ public class AccountController : Controller
             var accessToken = session.AccessToken;
             var refreshToken = session.RefreshToken;
             var expiresIn = session.ExpiresIn;
+            string? memberSince = null;
 
             if (HasDatabaseConfigured())
             {
@@ -192,6 +190,7 @@ public class AccountController : Controller
                     var profile = await _db.Profiller.AsNoTracking().SingleOrDefaultAsync(p => p.Id == userId, HttpContext.RequestAborted);
                     if (profile != null)
                     {
+                        memberSince = FormatMembership(profile.OlusturulmaTarihi);
                         if (!string.IsNullOrWhiteSpace(profile.AdSoyad))
                         {
                             fullName = profile.AdSoyad;
@@ -258,6 +257,7 @@ public class AccountController : Controller
                 new(ClaimTypes.Email, userEmail),
                 new(ClaimTypes.Role, role)
             };
+            if (memberSince is not null) claims.Add(new Claim("MemberSince", memberSince));
             if (!string.IsNullOrEmpty(studentNo))
             {
                 claims.Add(new Claim("StudentNo", studentNo));
@@ -494,55 +494,48 @@ public class AccountController : Controller
             return RedirectToAction("Login");
         }
 
-        var email = User.FindFirstValue(ClaimTypes.Email) ?? "";
-        var role = User.FindFirstValue(ClaimTypes.Role) ?? AppRoles.Student;
-        var fullName = User.Identity?.Name ?? "";
-        var studentNo = User.FindFirstValue("StudentNo") ?? "";
-
-        if (string.IsNullOrEmpty(studentNo) && email.Contains('@'))
+        var model = new ProfileViewModel
         {
-            var prefix = email.Split('@')[0];
-            if (prefix.Length == 8 && prefix.All(char.IsDigit))
-            {
-                studentNo = prefix;
-            }
-        }
+            FullName = User.Identity?.Name ?? "",
+            StatusMessage = TempData["SuccessMessage"]?.ToString()
+        };
+        await PopulateProfileAsync(model, userId, editing: false);
+        return View(model);
+    }
 
-        DateTimeOffset createdAt = DateTimeOffset.UtcNow;
+    private static string FormatMembership(DateTimeOffset date) =>
+        date.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("tr-TR"));
 
-        if (HasDatabaseConfigured())
+    private async Task PopulateProfileAsync(ProfileViewModel model, Guid userId, bool editing)
+    {
+        model.Id = userId;
+        model.Email = User.FindFirstValue(ClaimTypes.Email) ?? "";
+        model.Role = User.FindFirstValue(ClaimTypes.Role) ?? AppRoles.Student;
+        model.StudentNo = User.FindFirstValue("StudentNo") ?? "";
+        if (string.IsNullOrWhiteSpace(model.StudentNo) && model.Email.IndexOf('@') == 8 &&
+            model.Email[..8].All(char.IsAsciiDigit))
+            model.StudentNo = model.Email[..8];
+
+        // A verified cookie can still supply the date when the profile store is down.
+        var memberSince = User.FindFirstValue("MemberSince");
+        if ((!editing || memberSince is null) && HasDatabaseConfigured())
         {
             try
             {
                 var profile = await _db.Profiller.AsNoTracking().SingleOrDefaultAsync(p => p.Id == userId, HttpContext.RequestAborted);
                 if (profile != null)
                 {
-                    fullName = profile.AdSoyad;
-                    role = profile.Rol;
-                    createdAt = profile.OlusturulmaTarihi;
+                    if (!editing) model.FullName = profile.AdSoyad;
+                    model.Role = profile.Rol;
+                    memberSince = FormatMembership(profile.OlusturulmaTarihi);
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
             {
                 _logger.LogWarning(ex, "Profil bilgisi veritabanından çekilemedi.");
             }
         }
-
-        var viewModel = new ProfileViewModel
-        {
-            Id = userId,
-            FullName = fullName,
-            Email = email,
-            Role = role,
-            StudentNo = studentNo,
-            MemberSince = createdAt.ToString("MMMM yyyy", new CultureInfo("tr-TR")),
-            ActiveListingsCount = 0,
-            JoinedMeetupsCount = 0,
-            SolvedLostFoundCount = 0,
-            StatusMessage = TempData["SuccessMessage"]?.ToString()
-        };
-
-        return View(viewModel);
+        model.MemberSince = memberSince ?? "Şu anda görüntülenemiyor";
     }
 
     [Authorize]
@@ -556,9 +549,7 @@ public class AccountController : Controller
             return RedirectToAction("Login");
         }
 
-        model.Email = User.FindFirstValue(ClaimTypes.Email) ?? "";
-        model.Role = User.FindFirstValue(ClaimTypes.Role) ?? AppRoles.Student;
-        model.StudentNo = User.FindFirstValue("StudentNo") ?? "";
+        await PopulateProfileAsync(model, userId, editing: true);
         if (!ModelState.IsValid)
         {
             return FormError(model);
@@ -582,7 +573,7 @@ public class AccountController : Controller
                     ON CONFLICT ("Id") DO UPDATE SET "AdSoyad" = EXCLUDED."AdSoyad"
                 """, HttpContext.RequestAborted);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
             {
                 _logger.LogError(ex, "Veritabanına profil adı kaydedilemedi.");
                 ModelState.AddModelError(string.Empty, "Profil kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.");
@@ -629,6 +620,8 @@ public class AccountController : Controller
             new(ClaimTypes.Email, currentEmail),
             new(ClaimTypes.Role, currentRole)
         };
+        if (User.FindFirstValue("MemberSince") is string memberSince)
+            claims.Add(new Claim("MemberSince", memberSince));
         if (!string.IsNullOrEmpty(currentStudentNo))
         {
             claims.Add(new Claim("StudentNo", currentStudentNo));
@@ -786,15 +779,16 @@ public class AccountController : Controller
         }
     }
 
-    private string GetSafeReturnUrl(string? returnUrl)
+    private string? LocalReturnUrl(string? returnUrl)
     {
-        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-        {
-            return returnUrl;
-        }
-
-        return Url.Action("Index", "Home") ?? "/";
+        if (Url.IsLocalUrl(returnUrl)) return returnUrl;
+        // The hidden input prefers the attempted value in ModelState over the sanitized model.
+        ModelState.Remove(nameof(LoginViewModel.ReturnUrl));
+        return null;
     }
+
+    private string GetSafeReturnUrl(string? returnUrl) =>
+        LocalReturnUrl(returnUrl) ?? Url.Action("Index", "Home") ?? "/";
 
     // ==========================================
     // YEREL GELİŞTİRME GİRİŞ / KAYIT METODLARI

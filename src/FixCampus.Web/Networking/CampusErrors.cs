@@ -16,18 +16,30 @@ public static class CampusErrors
         // Render in place. Re-executing the original POST risks a second write.
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            StatusCodeSelector = error => error switch
-            {
-                BadHttpRequestException request => request.StatusCode,
-                DbUpdateConcurrencyException => StatusCodes.Status409Conflict,
-                DbException or DbUpdateException or TimeoutException or HttpRequestException
-                    or OperationCanceledException => StatusCodes.Status503ServiceUnavailable,
-                _ => StatusCodes.Status500InternalServerError
-            },
-            ExceptionHandler = RenderAsync
+            ExceptionHandler = HandleExceptionAsync
         });
         // Leave existing form validation, API errors and redirects intact.
         app.UseStatusCodePages(context => RenderAsync(context.HttpContext));
+    }
+
+    private static Task HandleExceptionAsync(HttpContext context)
+    {
+        var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+        // ASP.NET Core normally short-circuits disconnected clients before invoking this handler.
+        if (error is OperationCanceledException && context.RequestAborted.IsCancellationRequested)
+        {
+            context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
+            return Task.CompletedTask;
+        }
+        context.Response.StatusCode = error switch
+        {
+            BadHttpRequestException request => request.StatusCode,
+            DbUpdateConcurrencyException => StatusCodes.Status409Conflict,
+            DbException or DbUpdateException or TimeoutException or HttpRequestException
+                or OperationCanceledException => StatusCodes.Status503ServiceUnavailable,
+            _ => StatusCodes.Status500InternalServerError
+        };
+        return RenderAsync(context);
     }
 
     public static bool WantsJson(HttpRequest request) =>

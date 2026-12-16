@@ -66,9 +66,9 @@ builder.Services.Replace(ServiceDescriptor.Singleton<IProfileRoleReader>(roleSto
 var inProcess = args.Contains("--in-process") ? new InProcessServer() : null;
 if (inProcess is not null) builder.Services.AddSingleton<IServer>(inProcess);
 await using var app = builder.Build();
-app.UseCampusErrors();
 app.UseRouting();
 app.UseLocalFlutterCors();
+app.UseCampusErrors();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -86,6 +86,17 @@ app.MapControllers();
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
 app.MapGet("/web-failure", (HttpContext _) => Task.FromException(new TimeoutException("internal-only"))).ExcludeFromDescription();
 app.MapGet("/api/failure", (HttpContext _) => Task.FromException(new Exception("internal-only"))).ExcludeFromDescription();
+app.MapGet("/api/failure/{kind}", (HttpContext context, string kind) =>
+{
+    if (kind == "abort") context.RequestAborted = new CancellationToken(canceled: true);
+    return Task.FromException(kind switch
+    {
+        "conflict" => new DbUpdateConcurrencyException("internal-only"),
+        "timeout" => new TimeoutException("internal-only"),
+        "database" => new Npgsql.NpgsqlException("internal-only"),
+        _ => new TaskCanceledException("internal-only")
+    });
+}).ExcludeFromDescription();
 app.MapOpenApi();
 app.MapGet("/auth-only", () => Results.Ok())
     .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = "Supabase" });
@@ -325,6 +336,7 @@ try
     await Check("/web-admin", null, HttpStatusCode.Redirect,
         cookie: Cookie(TestRoleStore.AdminId, "dev-admin-access-token", AppRoles.Administrator));
     await WebErrorChecks.RunAsync(http, webCookie);
+    if (inProcess is null) await WebErrorChecks.CheckCorsAndCancellationAsync(http);
     await Check("/web-admin", null, HttpStatusCode.Redirect,
         cookie: Cookie(TestRoleStore.StudentId, "student", AppRoles.Administrator));
     using var document = JsonDocument.Parse(await http.GetStringAsync("/openapi/v1.json"));

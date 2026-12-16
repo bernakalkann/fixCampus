@@ -5,6 +5,30 @@ using System.Text.RegularExpressions;
 
 internal static class WebErrorChecks
 {
+    public static async Task CheckCorsAndCancellationAsync(HttpClient http)
+    {
+        const string flutter = "http://localhost:5173";
+        foreach (var (path, status) in new[] { ("", 500), ("/conflict", 409), ("/timeout", 503),
+            ("/database", 503), ("/cancel", 503) })
+        {
+            foreach (var origin in new[] { flutter, "https://untrusted.example" })
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "/api/failure" + path);
+                request.Headers.Add("Origin", origin);
+                using var response = await http.SendAsync(request);
+                var allowed = response.Headers.TryGetValues("Access-Control-Allow-Origin", out var origins);
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                if ((int)response.StatusCode != status || body.RootElement.GetProperty("status").GetInt32() != status ||
+                    (origin == flutter ? !allowed || origins!.Single() != flutter : allowed))
+                    throw new Exception($"CORS or JSON error response failed for {path} and {origin}.");
+            }
+        }
+        using var aborted = await http.GetAsync("/api/failure/abort");
+        if ((int)aborted.StatusCode != 499 || (await aborted.Content.ReadAsByteArrayAsync()).Length != 0)
+            throw new Exception($"An aborted request returned {(int)aborted.StatusCode} or rendered an error page.");
+        Console.WriteLine("PASS: Flutter CORS on 409/500/503, blocked external origins, timeout vs client abort (499).");
+    }
+
     public static async Task RunAsync(HttpClient http, string studentCookie)
     {
         async Task<string> CheckAsync(HttpRequestMessage request, int status, string text, bool json = false)
@@ -35,6 +59,17 @@ internal static class WebErrorChecks
         await CheckAsync(new(HttpMethod.Post, "/Account/Login"), 400, "Formun süresi");
         var login = await CheckAsync(new(HttpMethod.Get, "/Account/Login?returnUrl=https://untrusted.example"), 200, "Giriş");
         if (login.Contains("untrusted.example")) throw new Exception("External login return URL reflected in the form.");
+        foreach (var returnUrl in new[] { "https://untrusted.example", "//untrusted.example", "/Ilanlar/Benim" })
+        {
+            using var page = await http.GetAsync("/Account/Login");
+            using var attempt = PostForm("/Account/Login", await page.Content.ReadAsStringAsync(), page,
+                new() { ["ReturnUrl"] = returnUrl, ["EmailOrStudentNo"] = "invalid" });
+            var html = await CheckAsync(attempt, 400, "Şifre zorunludur");
+            var local = returnUrl == "/Ilanlar/Benim";
+            if (html.Contains("untrusted.example") || html.Contains("kaldığınız sayfaya") != local ||
+                html.Contains($"value=\"{returnUrl}\"") != local)
+                throw new Exception("Invalid return URL or login notice after a rejected form.");
+        }
 
         using var form = await http.GetAsync("/Account/ForgotPassword");
         using var recovery = PostForm("/Account/ForgotPassword", await form.Content.ReadAsStringAsync(), form,
