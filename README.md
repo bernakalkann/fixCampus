@@ -311,6 +311,13 @@ gösterilmez. Flutter tarafında bu uçları `ApiAdminService` kullanır.
 - **Mobil Kart Görünümleri & Akış Düzeltmeleri:** `Home/Index` akış filtreleri sarmalayan haplara (`.fc-filter-pills`) taşındı; `Ilanlar/Benim` ve `Admin/Index` ekranlarına telefonlar için yatay kaydırmasız mobil kart listeleri (`d-md-none`) eklendi; `Account/Profile` ekranındaki eski statik `Home/Ads` bağlantısı canlı `Ilanlar/Index` + `Ilanlar/Benim` kısayollarına düzeltildi; `Admin` çift uyarı tekrarı ve `Ilanlar/Detay` sekme başlığı giderildi.
 - Ayrıntılı belge: [Hafta 8 — Web Mobil Ekran Uyumu ve Kullanım Akışı Kontrolü](docs/hafta-08-mobil-uyum.md).
 
+### Hafta 9 — Web Kontrolü ve Final Gösterim Provası (Berke Mahmut Acar)
+
+- **Canlı Profil İstatistikleri (`AccountController.PopulateProfileAsync`):** `/Account/Profile` üzerindeki *Aktif İlanlarım*, *Katıldığım Buluşmalar* ve *Çözülen Kayıp/Buluntu* sayaçları canlı veritabanı sorgularına bağlandı; statik tarih ifadesi temizlendi.
+- **Eski Statik Rota Yönlendirmeleri (`HomeController`):** `/Home/Radar`, `/Home/LostFound` ve `/Home/Ads` rotaları eski 1. hafta statik görünümleri yerine doğrudan canlı `/Ilanlar` filtre akışlarına yönlendirildi.
+- **Son Form & Güvenlik Cilaları:** `Detay.cshtml` fotoğraf silme düğmesine onay penceresi eklendi; `Login`, `Register` ve `ForgotPassword` ekranlarının mobil boşlukları ve yönetici/öğrenci sekme simgesi senkronizasyonu düzeltildi.
+- **Otomatik Final Kontrolü:** `FinalWebChecks` (otomatik MVC rota/yetki/görünüm doğrulaması) eklendi ve canlı öğrenci/yönetici final provası tamamlandı. Ayrıntılı belge: [Hafta 9 — Web Kontrolü ve Final Gösterim Provası](docs/hafta-09-web-kontrolu.md).
+
 ## Hafta 6 — İlan fotoğrafı API’si (Zülfikar Durak)
 
 Kayıp ve buluntu ilanlarına JPEG, PNG veya WebP biçiminde **tek fotoğraf**
