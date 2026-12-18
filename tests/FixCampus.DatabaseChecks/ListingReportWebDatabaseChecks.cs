@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using FixCampus.Web.Authorization;
 using FixCampus.Web.Auth;
@@ -10,6 +11,7 @@ using FixCampus.Web.Data;
 using FixCampus.Web.Models;
 using FixCampus.Web.Models.Entities;
 using FixCampus.Web.Networking;
+using FixCampus.Web.OpenApi;
 using FixCampus.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -44,9 +46,11 @@ internal static class ListingReportWebDatabaseChecks
         {
             ["Supabase:Url"] = "https://report-tests.example",
             ["ConnectionStrings:Supabase"] = connection,
-            ["Supabase:PublishableKey"] = "test-publishable-key"
+            ["Supabase:PublishableKey"] = "test-publishable-key",
+            ["Supabase:StorageSecretKey"] = "sb_secret_test-fixture"
         });
         builder.Services.AddControllersWithViews();
+        builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerSecurityDocumentTransformer>());
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
         {
@@ -54,7 +58,11 @@ internal static class ListingReportWebDatabaseChecks
             options.LoginPath = "/Account/Login";
             options.AccessDeniedPath = "/Account/AccessDenied";
         }).AddScheme<AuthenticationSchemeOptions, SupabaseAuthenticationHandler>("Supabase", _ => { });
-        using var authHttp = new HttpClient(new ReportAuthTransport(owner, reporter, admin.Id));
+        var auth = new ReportAuthTransport(owner, reporter, admin.Id);
+        using var authHttp = new HttpClient(auth);
+        var storage = new ListingPhotoDatabaseChecks.StorageTransport();
+        using var storageHttp = new HttpClient(storage);
+        builder.Services.AddSingleton(new SupabasePhotoStorage(storageHttp, builder.Configuration));
         builder.Services.AddSingleton(new SupabaseAuthClient(authHttp, builder.Configuration));
         builder.Services.AddCampusAuthorization();
         var timeouts = new WriteTimeouts();
@@ -66,6 +74,8 @@ internal static class ListingReportWebDatabaseChecks
         builder.Services.AddScoped<ListingReportService>();
 
         await using var app = builder.Build();
+        app.MapOpenApi();
+        app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "fixCampus API v1"));
         app.UseCampusErrors();
         app.UseRouting();
         app.UseAuthentication();
@@ -189,6 +199,38 @@ internal static class ListingReportWebDatabaseChecks
                 reports.Any(report => report.Id == mobileSaved.Id && report.IlanId == mobileListing.Id && report.Neden == reason),
                 "Web veya Flutter bildirimi gerçek yönetim API yanıtında görünmedi.");
             Console.WriteLine("PASS: Flutter JSON → POST /api/sikayetler 204 → bekleyen yönetici listesi, 400/401/403/404/409 ve web-mobil tek kayıt.");
+
+            // Gizli ilanı sahibi silemediği için bu prova yalnızca geçici test veritabanında çalışır.
+            using var hide = new HttpRequestMessage(HttpMethod.Put, $"/api/yonetim/sikayetler/{mobileSaved.Id}");
+            hide.Headers.Authorization = new("Bearer", "admin");
+            hide.Content = JsonContent.Create(new { gizle = true });
+            using var reviewed = await anonymous.SendAsync(hide);
+            Require(reviewed.StatusCode == HttpStatusCode.OK &&
+                await reviewed.Content.ReadFromJsonAsync<AdminComplaintResponse>() is { Durum: "Incelendi", IlanDurum: "Gizli" } &&
+                await db.Ilanlar.AnyAsync(x => x.Id == mobileListing.Id && x.Durum == "Gizli"),
+                "Yönetici şikâyeti kapatıp ilanı gizleyemedi.");
+            foreach (var token in new[] { "owner", "reporter" })
+            {
+                using var detail = new HttpRequestMessage(HttpMethod.Get, $"/api/ilanlar/{mobileListing.Id}");
+                detail.Headers.Authorization = new("Bearer", token);
+                using var response = await anonymous.SendAsync(detail);
+                Require(response.StatusCode == HttpStatusCode.NotFound, "Gizlenen ilan öğrenciye görünüyor.");
+            }
+            Console.WriteLine("PASS: HTTP üzerinden gizle=true, incelenen şikâyet ve iki öğrenci için 404.");
+
+            // Exercise the same HTTP client as --full without real Supabase credentials or shared data.
+            var before = await CountsAsync(db);
+            foreach (var full in new[] { false, true })
+            {
+                string[] users = full ? ["owner", "reporter", "admin"] : ["owner", "reporter"];
+                var accounts = new Queue<string>(users);
+                auth.LoggedOut.Clear();
+                var checks = new LiveApiChecks(anonymous);
+                await checks.CheckSwaggerAsync();
+                await checks.RunAsync(_ => ($"{accounts.Dequeue()}@example.test", "test-password"), full);
+                Require(await CountsAsync(db) == before && storage.Objects.IsEmpty && auth.LoggedOut.SetEquals(users),
+                    "API kontrolünden sonra test verisi, dosya veya oturum kaldı.");
+            }
         }
         finally
         {
@@ -357,10 +399,22 @@ internal static class ListingReportWebDatabaseChecks
         return await client.SendAsync(request);
     }
 
+    private static async Task<(int, int, int, int, int)> CountsAsync(FixCampusDbContext db) =>
+        (await db.Ilanlar.CountAsync(), await db.Kategoriler.CountAsync(), await db.Sikayetler.CountAsync(),
+            await db.IlanFotograflari.CountAsync(), await db.Katilimlar.CountAsync());
+
     private sealed class ReportAuthTransport(Guid owner, Guid reporter, Guid admin) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public HashSet<string> LoggedOut { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.RequestUri!.AbsolutePath == "/auth/v1/token")
+            {
+                var body = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+                var token = body.GetProperty("email").GetString()!.Split('@')[0];
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { access_token = token }) };
+            }
             var subject = request.Headers.Authorization?.Parameter switch
             {
                 "owner" => owner,
@@ -368,9 +422,13 @@ internal static class ListingReportWebDatabaseChecks
                 "admin" => admin,
                 _ => Guid.Empty
             };
-            return Task.FromResult(subject == Guid.Empty
-                ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = subject }) });
+            if (subject == Guid.Empty) return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            if (request.RequestUri.AbsolutePath == "/auth/v1/logout")
+            {
+                LoggedOut.Add(request.Headers.Authorization!.Parameter!);
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = subject }) };
         }
     }
 
