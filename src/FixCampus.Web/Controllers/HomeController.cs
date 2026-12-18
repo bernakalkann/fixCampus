@@ -59,23 +59,14 @@ public class HomeController : Controller
         return Guid.TryParse(raw, out var id) ? id : null;
     }
 
-    public IActionResult Radar()
-    {
-        ViewData["Title"] = "Sosyal Radar - Buluşmalar";
-        return View();
-    }
+    public IActionResult Radar() =>
+        RedirectToAction("Index", "Ilanlar", new { tur = "Sosyal" });
 
-    public IActionResult LostFound()
-    {
-        ViewData["Title"] = "Kayıp & Buluntu İlanları";
-        return View();
-    }
+    public IActionResult LostFound() =>
+        RedirectToAction("Index", "Ilanlar", new { kayipBuluntu = true });
 
-    public IActionResult Ads()
-    {
-        ViewData["Title"] = "Tüm İlanlar";
-        return View();
-    }
+    public IActionResult Ads() =>
+        RedirectToAction("Index", "Ilanlar");
 
     public IActionResult Plan()
     {

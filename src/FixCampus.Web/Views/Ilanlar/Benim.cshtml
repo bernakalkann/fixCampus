@@ -35,15 +35,15 @@
     else
     {
     <!-- İstatistik Rozetleri / Özet Kartları -->
-    <div class="row g-3 mb-4">
+    <div class="row g-2 g-sm-3 mb-4">
         <div class="col-6 col-lg-3">
             <div class="card border rounded-4 p-3 bg-white shadow-sm h-100">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
                         <div class="text-muted small fw-semibold text-uppercase">Toplam İlanım</div>
                         <div class="fs-3 fw-bold text-dark">@Model.TotalCount</div>
                     </div>
-                    <div class="p-3 bg-light rounded-circle text-primary">
+                    <div class="p-2 p-sm-3 bg-light rounded-circle text-primary d-none d-sm-flex flex-shrink-0">
                         <i class="bi bi-folder2-open fs-4"></i>
                     </div>
                 </div>
@@ -51,12 +51,12 @@
         </div>
         <div class="col-6 col-lg-3">
             <div class="card border rounded-4 p-3 bg-white shadow-sm h-100">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
                         <div class="text-muted small fw-semibold text-uppercase">Sosyal Radar</div>
                         <div class="fs-3 fw-bold text-primary">@Model.SocialCount</div>
                     </div>
-                    <div class="p-3 bg-primary-subtle rounded-circle text-primary">
+                    <div class="p-2 p-sm-3 bg-primary-subtle rounded-circle text-primary d-none d-sm-flex flex-shrink-0">
                         <i class="bi bi-people-fill fs-4"></i>
                     </div>
                 </div>
@@ -64,12 +64,12 @@
         </div>
         <div class="col-6 col-lg-3">
             <div class="card border rounded-4 p-3 bg-white shadow-sm h-100">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
                         <div class="text-muted small fw-semibold text-uppercase">Kayıp &amp; Buluntu</div>
                         <div class="fs-3 fw-bold text-danger">@Model.LostFoundCount</div>
                     </div>
-                    <div class="p-3 bg-danger-subtle rounded-circle text-danger">
+                    <div class="p-2 p-sm-3 bg-danger-subtle rounded-circle text-danger d-none d-sm-flex flex-shrink-0">
                         <i class="bi bi-box-seam fs-4"></i>
                     </div>
                 </div>
@@ -77,12 +77,12 @@
         </div>
         <div class="col-6 col-lg-3">
             <div class="card border rounded-4 p-3 bg-white shadow-sm h-100">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
                         <div class="text-muted small fw-semibold text-uppercase">Çözülen Eşya</div>
                         <div class="fs-3 fw-bold text-success">@Model.SolvedCount</div>
                     </div>
-                    <div class="p-3 bg-success-subtle rounded-circle text-success">
+                    <div class="p-2 p-sm-3 bg-success-subtle rounded-circle text-success d-none d-sm-flex flex-shrink-0">
                         <i class="bi bi-check2-all fs-4"></i>
                     </div>
                 </div>
@@ -137,7 +137,104 @@
     }
     else
     {
-        <div class="card border rounded-4 shadow-sm bg-white overflow-hidden">
+        <!-- Mobil Kart Görünümü (< 768px) -->
+        <div class="d-md-none d-flex flex-column gap-3 mb-3">
+            @foreach (var item in Model.Listings)
+            {
+                <div class="fc-mobile-item-card">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <span class="badge @(item.Tur switch {
+                            "Sosyal" => "bg-primary-subtle text-primary border border-primary-subtle",
+                            "Kayip" => "bg-danger-subtle text-danger border border-danger-subtle",
+                            "Buluntu" => "bg-success-subtle text-success border border-success-subtle",
+                            _ => "bg-light text-dark border"
+                        }) px-2 py-1 rounded-pill small">
+                            @(item.Tur switch {
+                                "Sosyal" => "Sosyal",
+                                "Kayip" => "Kayıp",
+                                "Buluntu" => "Buluntu",
+                                _ => item.Tur
+                            })
+                        </span>
+                        <span class="badge @(item.Durum switch {
+                            "Aktif" => "bg-success text-white",
+                            "Cozuldu" => "bg-secondary text-white",
+                            _ => "bg-dark text-white"
+                        }) px-2 py-1 rounded-pill small">
+                            @(item.Durum == "Cozuldu" ? "Çözüldü" : item.Durum)
+                        </span>
+                    </div>
+
+                    <div class="d-flex align-items-start gap-2 mb-2">
+                        @if (!string.IsNullOrEmpty(item.IlkFotografUrl))
+                        {
+                            <img src="@item.IlkFotografUrl" alt="@item.Baslik" class="rounded-2 border flex-shrink-0" style="width: 52px; height: 52px; object-fit: cover;" />
+                        }
+                        <div class="min-w-0 flex-grow-1">
+                            <a asp-action="Detay" asp-route-id="@item.Id" class="fw-bold text-dark text-decoration-none d-block fc-break-word">@item.Baslik</a>
+                            <div class="text-muted small text-truncate-2">@item.Aciklama</div>
+                        </div>
+                    </div>
+
+                    <div class="small text-muted d-flex flex-column gap-1 mb-3">
+                        <div class="fc-break-word"><i class="bi bi-tag me-1 text-secondary"></i>@item.KategoriAd</div>
+                        <div class="fc-break-word">
+                            <i class="bi bi-geo-alt me-1 text-danger"></i>@item.Yer
+                            @if (item.HaritaUrl is string haritaUrl)
+                            {
+                                <a href="@haritaUrl" target="_blank" rel="noopener noreferrer" class="link-primary ms-1 text-nowrap">Haritada gör</a>
+                            }
+                        </div>
+                        @if (item.Tur == "Sosyal" && item.BulusmaTarihi.HasValue)
+                        {
+                            <div class="text-primary fw-medium">
+                                <i class="bi bi-clock me-1"></i>@item.BulusmaTarihi.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                                @if (item.IsExpired)
+                                {
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" style="font-size: 0.7rem;">Süresi Doldu</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted ms-1">&bull; @item.KatilimciSayisi Katılımcı</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div><i class="bi bi-calendar3 me-1"></i>@item.OlusturulmaTarihi.ToLocalTime().ToString("dd.MM.yyyy")</div>
+                        }
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+                        @if ((item.Tur is "Kayip" or "Buluntu") && (item.Durum is "Aktif" or "Cozuldu"))
+                        {
+                            var isActive = item.Durum == "Aktif";
+                            var action = isActive ? "Cozuldu" : "Aktif";
+                            var confirmation = isActive ? "İlan çözüldü olarak işaretlensin mi?" : "İlan yeniden aktif edilsin mi?";
+                            <form action="@Url.Action(action, "Ilanlar", new { id = item.Id, tur = Model.SelectedTur })" method="post" class="flex-grow-1"
+                                  data-confirm="@confirmation" onsubmit="return window.confirm(this.dataset.confirm);">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm w-100 @(isActive ? "btn-outline-success" : "btn-outline-secondary") fc-touch-btn">
+                                    <i class="bi @(isActive ? "bi-check2-all" : "bi-arrow-counterclockwise") me-1"></i>@(isActive ? "Çözüldü" : "Aktif Et")
+                                </button>
+                            </form>
+                        }
+                        <a asp-action="Detay" asp-route-id="@item.Id" class="btn btn-sm btn-outline-dark flex-fill fc-touch-btn">
+                            <i class="bi bi-eye me-1"></i>Detay
+                        </a>
+                        <a asp-action="Duzenle" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary flex-fill fc-touch-btn">
+                            <i class="bi bi-pencil me-1"></i>Düzenle
+                        </a>
+                        <button type="button" class="btn btn-sm btn-outline-danger flex-fill fc-touch-btn" data-bs-toggle="modal" data-bs-target="#delModal-@item.Id">
+                            <i class="bi bi-trash me-1"></i>Sil
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Masaüstü Tablo Görünümü (>= 768px) -->
+        <div class="card border rounded-4 shadow-sm bg-white overflow-hidden d-none d-md-block">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
@@ -249,31 +346,6 @@
                                             </button>
                                         </div>
                                     </div>
-
-                                    <!-- Silme Onay Modalı -->
-                                    <div class="modal fade" id="delModal-@item.Id" tabindex="-1" aria-hidden="true">
-                                        <div class="modal-dialog modal-dialog-centered text-start">
-                                            <div class="modal-content border-0 rounded-4 shadow">
-                                                <div class="modal-header border-bottom">
-                                                    <h5 class="modal-title fw-bold text-dark">
-                                                        <i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>İlanı Sil
-                                                    </h5>
-                                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
-                                                </div>
-                                                <div class="modal-body">
-                                                    <p class="mb-2"><strong>"@item.Baslik"</strong> başlıklı ilanı silmek istediğinize emin misiniz?</p>
-                                                    <p class="text-muted small mb-0">Bu işlem geri alınamaz. İlana bağlı tüm veriler ve fotoğraflar kalıcı olarak silinecektir.</p>
-                                                </div>
-                                                <div class="modal-footer border-top">
-                                                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
-                                                    <form asp-action="Sil" asp-route-id="@item.Id" method="post" class="d-inline">
-                                                        @Html.AntiForgeryToken()
-                                                        <button type="submit" class="btn btn-sm btn-danger rounded-pill px-3">Evet, Sil</button>
-                                                    </form>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
                                 </td>
                             </tr>
                         }
@@ -281,6 +353,34 @@
                 </table>
             </div>
         </div>
+
+        <!-- Ortak Silme Onay Modalları -->
+        @foreach (var item in Model.Listings)
+        {
+            <div class="modal fade" id="delModal-@item.Id" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered text-start">
+                    <div class="modal-content border-0 rounded-4 shadow">
+                        <div class="modal-header border-bottom">
+                            <h5 class="modal-title fw-bold text-dark">
+                                <i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>İlanı Sil
+                            </h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                        </div>
+                        <div class="modal-body">
+                            <p class="mb-2 fc-break-word"><strong>"@item.Baslik"</strong> başlıklı ilanı silmek istediğinize emin misiniz?</p>
+                            <p class="text-muted small mb-0">Bu işlem geri alınamaz. İlana bağlı tüm veriler ve fotoğraflar kalıcı olarak silinecektir.</p>
+                        </div>
+                        <div class="modal-footer border-top">
+                            <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
+                            <form asp-action="Sil" asp-route-id="@item.Id" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-danger rounded-pill px-3">Evet, Sil</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
     }
     }
 </div>

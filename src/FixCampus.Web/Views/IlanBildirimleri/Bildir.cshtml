@@ -3,15 +3,15 @@
     ViewData["Title"] = "İlanı Bildir";
 }
 
-<div class="container py-5">
+<div class="container py-3 py-md-5">
     <div class="row justify-content-center">
         <div class="col-12 col-md-8 col-lg-6">
             <div class="card border rounded-4 shadow-sm">
-                <div class="card-body p-4">
+                <div class="card-body p-3 p-sm-4">
                     <h1 class="h4 fw-bold">İlanı Bildir</h1>
                     @if (Model.Baslik is string title)
                     {
-                        <p class="text-muted mb-4">@title</p>
+                        <p class="text-muted mb-4 fc-break-word">@title</p>
                     }
 
                     @if (Model.AlreadyReported && Context.Response.StatusCode == 409)
@@ -33,17 +33,19 @@
                                           required></textarea>
                                 <span asp-validation-for="Bildirim.Neden" class="text-danger small"></span>
                             </div>
-                            <button type="submit" class="btn btn-danger">Bildirimi Gönder</button>
+                            <div class="d-flex flex-wrap gap-2 fc-form-actions">
+                                <button type="submit" class="btn btn-danger fc-touch-btn">Bildirimi Gönder</button>
+                            </div>
                         </form>
                     }
                     else
                     {
                         <div asp-validation-summary="ModelOnly" class="mb-3 text-danger" role="alert"></div>
-                        <a asp-action="Bildir" asp-route-id="@Model.IlanId" class="btn btn-outline-dark">Tekrar Dene</a>
+                        <a asp-action="Bildir" asp-route-id="@Model.IlanId" class="btn btn-outline-dark fc-touch-btn">Tekrar Dene</a>
                     }
 
                     <a asp-controller="Ilanlar" asp-action="Detay" asp-route-id="@Model.IlanId"
-                       class="btn btn-link px-0 mt-3">İlan detayına dön</a>
+                       class="btn btn-link px-0 mt-3 d-inline-block">İlan detayına dön</a>
                 </div>
             </div>
         </div>

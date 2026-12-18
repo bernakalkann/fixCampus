@@ -1,0 +1,260 @@
+/* ==========================================================================
+   fixCampus - Hafta 8 Mobil Ekran Uyumu & Responsive İyileştirmeler
+   ========================================================================== */
+
+/* Genel Taşma Koruması & Metin Kırpma Yardımcıları */
+html,
+body {
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+img,
+svg,
+video {
+    max-width: 100%;
+    height: auto;
+}
+
+.min-w-0 {
+    min-width: 0 !important;
+}
+
+.fc-break-word {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.text-truncate-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.text-truncate-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+/* Hızlı Akış Filtre Hapları (Ana Sayfa & Listeler) */
+.fc-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.fc-filter-pills .btn {
+    border-radius: var(--fc-radius-full);
+    white-space: nowrap;
+}
+
+/* Navbar Arama Çubuğu — Masaüstü & Mobil Uyumlu Genişlikler */
+.fc-nav-filter .input-group {
+    width: 100%;
+    flex-wrap: nowrap;
+}
+
+.fc-nav-select {
+    flex: 0 0 auto;
+    width: auto !important;
+    max-width: 138px;
+    font-size: 0.82rem;
+    font-weight: 500;
+}
+
+.fc-nav-input {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto !important;
+    max-width: 210px;
+    font-size: 0.82rem;
+}
+
+/* Mobil Kart Liste Öğeleri (İlanlarım & Yönetici Paneli) */
+.fc-mobile-item-card {
+    background: #ffffff;
+    border: 1px solid var(--fc-border);
+    border-radius: 14px;
+    padding: 0.95rem;
+    box-shadow: var(--fc-shadow-sm);
+}
+
+/* Sayfalama Mobil Sarmalama */
+.pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0.35rem;
+}
+
+/* Tablet ve Altı (Bootstrap lg kırılımı: < 992px) */
+@media (max-width: 991.98px) {
+    .fc-navbar .navbar-collapse {
+        padding-top: 0.75rem;
+        padding-bottom: 0.5rem;
+        border-top: 1px solid var(--fc-border);
+        margin-top: 0.65rem;
+    }
+
+    .fc-navbar .navbar-nav {
+        gap: 0.2rem;
+    }
+
+    .fc-navbar .nav-link {
+        padding: 0.6rem 0.85rem !important;
+    }
+
+    .fc-nav-filter {
+        width: 100%;
+        margin: 0.65rem 0 0.75rem 0 !important;
+    }
+
+    .fc-nav-select {
+        max-width: 44%;
+    }
+
+    .fc-nav-input {
+        max-width: none;
+    }
+
+    .fc-nav-actions {
+        width: 100%;
+        padding-top: 0.65rem;
+        border-top: 1px solid var(--fc-border);
+        flex-wrap: wrap;
+        align-items: stretch !important;
+        gap: 0.5rem !important;
+    }
+
+    .fc-nav-actions > .btn {
+        flex: 1 1 140px;
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .fc-nav-actions > .dropdown {
+        flex: 1 0 100%;
+        width: 100%;
+    }
+
+    .fc-nav-actions > .dropdown > .btn {
+        width: 100%;
+        min-height: 40px;
+        justify-content: center;
+    }
+
+    .fc-nav-actions .dropdown-menu {
+        position: static !important;
+        transform: none !important;
+        width: 100%;
+        margin-top: 0.5rem !important;
+    }
+
+    .fc-footer {
+        margin-top: 2rem;
+    }
+}
+
+/* Tablet ve Telefon Ortak Kırılımı (< 768px — 2x2 İstatistik & Dokunmatik Hedefler) */
+@media (max-width: 767.98px) {
+    .fc-stat-grid > .col-6:nth-child(odd) {
+        border-left: none !important;
+    }
+
+    .fc-stat-grid > .col-6:nth-child(n + 3) {
+        border-top: 1px solid var(--fc-border);
+        padding-top: 0.5rem;
+    }
+
+    .fc-icon-touch-btn {
+        min-width: 40px;
+        min-height: 40px;
+        padding: 0.35rem 0.55rem !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .fc-chip-touch {
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
+/* Telefon Ekranları (< 576px — 320px / 360px / 390px / 430px) */
+@media (max-width: 575.98px) {
+    .display-6 {
+        font-size: clamp(1.4rem, 5.8vw, 1.9rem);
+        line-height: 1.25;
+    }
+
+    .fc-navbar .navbar {
+        padding-top: 0.65rem !important;
+        padding-bottom: 0.65rem !important;
+    }
+
+    /* iOS Safari otomatik yakınlaştırmasını önle ve dokunmatik hedefleri rahatlat */
+    input.form-control:not(.form-control-sm),
+    select.form-select:not(.form-select-sm),
+    textarea.form-control {
+        font-size: 16px;
+    }
+
+    .fc-touch-btn {
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .fc-feed-thumb-link {
+        display: block;
+        width: 100%;
+    }
+
+    .fc-feed-thumb {
+        width: 100% !important;
+        height: 170px !important;
+    }
+
+    .fc-photo-preview-row {
+        flex-direction: column;
+        align-items: stretch !important;
+    }
+
+    .fc-photo-preview-row > button,
+    .fc-photo-preview-row > .form-check {
+        align-self: flex-start;
+    }
+
+    /* Profil 3'lü istatistik bandında dar ekran kenarlık düzeni */
+    .fc-profile-stats > .col-12 + .col-12 {
+        border-left: none !important;
+        border-right: none !important;
+        border-top: 1px solid var(--fc-border);
+    }
+
+    .fc-form-actions {
+        flex-direction: column-reverse;
+        align-items: stretch !important;
+    }
+
+    .fc-form-actions > .btn {
+        width: 100%;
+    }
+}
+
+@media (min-width: 576px) {
+    .fc-feed-thumb-link,
+    .w-sm-auto {
+        width: auto !important;
+    }
+}

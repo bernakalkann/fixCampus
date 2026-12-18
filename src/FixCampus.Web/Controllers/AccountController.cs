@@ -518,17 +518,34 @@ public class AccountController : Controller
 
         // A verified cookie can still supply the date when the profile store is down.
         var memberSince = User.FindFirstValue("MemberSince");
-        if ((!editing || memberSince is null) && HasDatabaseConfigured())
+        if (HasDatabaseConfigured())
         {
             try
             {
-                var profile = await _db.Profiller.AsNoTracking().SingleOrDefaultAsync(p => p.Id == userId, HttpContext.RequestAborted);
-                if (profile != null)
+                if (!editing || memberSince is null)
                 {
-                    if (!editing) model.FullName = profile.AdSoyad;
-                    model.Role = profile.Rol;
-                    memberSince = FormatMembership(profile.OlusturulmaTarihi);
+                    var profile = await _db.Profiller.AsNoTracking().SingleOrDefaultAsync(p => p.Id == userId, HttpContext.RequestAborted);
+                    if (profile != null)
+                    {
+                        if (!editing) model.FullName = profile.AdSoyad;
+                        model.Role = profile.Rol;
+                        memberSince = FormatMembership(profile.OlusturulmaTarihi);
+                    }
                 }
+
+                var now = DateTimeOffset.UtcNow;
+                model.ActiveListingsCount = await _db.Ilanlar.AsNoTracking()
+                    .CountAsync(x => x.SahipId == userId && x.Durum == "Aktif"
+                        && (x.Tur != "Sosyal" || (x.BulusmaTarihi.HasValue && x.BulusmaTarihi.Value > now)),
+                        HttpContext.RequestAborted);
+                model.JoinedMeetupsCount = await _db.Katilimlar.AsNoTracking()
+                    .CountAsync(x => x.ProfilId == userId && x.Ilan.Durum == "Aktif"
+                        && x.Ilan.Tur == "Sosyal" && x.Ilan.BulusmaTarihi.HasValue && x.Ilan.BulusmaTarihi.Value > now,
+                        HttpContext.RequestAborted);
+                model.SolvedLostFoundCount = await _db.Ilanlar.AsNoTracking()
+                    .CountAsync(x => x.SahipId == userId && x.Durum == "Cozuldu"
+                        && (x.Tur == "Kayip" || x.Tur == "Buluntu"),
+                        HttpContext.RequestAborted);
             }
             catch (Exception ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
             {

@@ -2,10 +2,10 @@
     ViewData["Title"] = "Erişim Yetkisi Yok";
 }
 
-<div class="container py-5 text-center">
+<div class="container py-4 py-md-5 text-center">
     <div class="row justify-content-center">
-        <div class="col-md-6">
-            <div class="card border rounded-4 shadow-sm bg-white p-5">
+        <div class="col-12 col-sm-10 col-md-7 col-lg-6">
+            <div class="card border rounded-4 shadow-sm bg-white p-3 p-sm-4 p-md-5">
                 <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger p-3 mb-3 mx-auto" style="width: 70px; height: 70px;">
                     <i class="bi bi-shield-x fs-1"></i>
                 </div>
@@ -13,11 +13,11 @@
                 <p class="text-muted small mb-4">
                     Bu işlem için hesabınızın yetkisi yeterli değil. Ana sayfaya dönebilir veya profilinizden hesap türünüzü kontrol edebilirsiniz.
                 </p>
-                <div class="d-flex justify-content-center gap-2">
-                    <a asp-controller="Home" asp-action="Index" class="btn btn-dark rounded-3 px-4 btn-sm">
+                <div class="d-flex flex-wrap justify-content-center gap-2">
+                    <a asp-controller="Home" asp-action="Index" class="btn btn-dark rounded-3 px-4 btn-sm fc-touch-btn">
                         Ana Sayfaya Dön
                     </a>
-                    <a asp-controller="Account" asp-action="Profile" class="btn btn-outline-secondary rounded-3 px-4 btn-sm">
+                    <a asp-controller="Account" asp-action="Profile" class="btn btn-outline-secondary rounded-3 px-4 btn-sm fc-touch-btn">
                         Profilim
                     </a>
                 </div>

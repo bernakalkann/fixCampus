@@ -305,6 +305,19 @@ gösterilmez. Flutter tarafında bu uçları `ApiAdminService` kullanır.
 - **Bildirilen İlanları İnceleme:** `Bekleyen` / `İncelenenler` / `Tümü` sekmeleriyle canlı şikâyet kuyruğu; onay pencereli **İlanı Gizle** (`Durum = "Gizli"` + şikâyet `Incelendi`) ve **İlanı Koru** (yalnızca şikâyet `Incelendi`) aksiyonları.
 - **Kategori Yönetimi:** Canlı ilan sayacıyla listeleme, tür filtresi, yeni kategori ekleme (`POST /Admin/AddCategory`), modal ile düzenleme (`POST /Admin/EditCategory` — ilanı olan kategoride yalnız ad güncellenebilir, tür kilitlenir) ve kullanılmayan kategori silme (`POST /Admin/DeleteCategory`).
 
+### Hafta 8 — Web Mobil Ekran Uyumu ve Kullanım Akışları (Berke Mahmut Acar)
+
+- **Özel Responsive Stil Katmanı (`wwwroot/css/responsive.css`):** `320px–430px` telefon ve `< 992px` tablet kırılımları için yatay taşma koruması (`overflow-x: clip`), `.text-truncate-2` / `.text-truncate-3` kart kırpmaları, tam genişlik mobil menü arama/aksiyon düzeni, `16px` mobil form girişleri ve `40px` dokunmatik buton hedefleri eklendi.
+- **Mobil Kart Görünümleri & Akış Düzeltmeleri:** `Home/Index` akış filtreleri sarmalayan haplara (`.fc-filter-pills`) taşındı; `Ilanlar/Benim` ve `Admin/Index` ekranlarına telefonlar için yatay kaydırmasız mobil kart listeleri (`d-md-none`) eklendi; `Account/Profile` ekranındaki eski statik `Home/Ads` bağlantısı canlı `Ilanlar/Index` + `Ilanlar/Benim` kısayollarına düzeltildi; `Admin` çift uyarı tekrarı ve `Ilanlar/Detay` sekme başlığı giderildi.
+- Ayrıntılı belge: [Hafta 8 — Web Mobil Ekran Uyumu ve Kullanım Akışı Kontrolü](docs/hafta-08-mobil-uyum.md).
+
+### Hafta 9 — Web Kontrolü ve Final Gösterim Provası (Berke Mahmut Acar)
+
+- **Canlı Profil İstatistikleri (`AccountController.PopulateProfileAsync`):** `/Account/Profile` üzerindeki *Aktif İlanlarım*, *Katıldığım Buluşmalar* ve *Çözülen Kayıp/Buluntu* sayaçları canlı veritabanı sorgularına bağlandı; statik tarih ifadesi temizlendi.
+- **Eski Statik Rota Yönlendirmeleri (`HomeController`):** `/Home/Radar`, `/Home/LostFound` ve `/Home/Ads` rotaları eski 1. hafta statik görünümleri yerine doğrudan canlı `/Ilanlar` filtre akışlarına yönlendirildi.
+- **Son Form & Güvenlik Cilaları:** `Detay.cshtml` fotoğraf silme düğmesine onay penceresi eklendi; `Login`, `Register` ve `ForgotPassword` ekranlarının mobil boşlukları ve yönetici/öğrenci sekme simgesi senkronizasyonu düzeltildi.
+- **Otomatik Final Kontrolü:** `FinalWebChecks` (otomatik MVC rota/yetki/görünüm doğrulaması) eklendi ve canlı öğrenci/yönetici final provası tamamlandı. Ayrıntılı belge: [Hafta 9 — Web Kontrolü ve Final Gösterim Provası](docs/hafta-09-web-kontrolu.md).
+
 ## Hafta 6 — İlan fotoğrafı API’si (Zülfikar Durak)
 
 Kayıp ve buluntu ilanlarına JPEG, PNG veya WebP biçiminde **tek fotoğraf**

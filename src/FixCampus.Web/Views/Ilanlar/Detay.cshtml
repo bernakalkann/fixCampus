@@ -1,4 +1,7 @@
 @model FixCampus.Web.Contracts.ListingDetailResponse
+@{
+    ViewData["Title"] = string.IsNullOrWhiteSpace(Model.Baslik) ? "İlan Detayı" : Model.Baslik;
+}
 
 <div class="container py-4">
     <div class="row justify-content-center">
@@ -31,7 +34,7 @@
             }
 
             <!-- Ana Kart -->
-            <div class="card border rounded-4 shadow-sm bg-white p-4 p-md-5 mb-4">
+            <div class="card border rounded-4 shadow-sm bg-white p-3 p-sm-4 p-md-5 mb-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         <span class="badge @(Model.Tur switch {
@@ -39,7 +42,7 @@
                             "Kayip" => "bg-danger-subtle text-danger border border-danger-subtle",
                             "Buluntu" => "bg-success-subtle text-success border border-success-subtle",
                             _ => "bg-light text-dark border"
-                        }) px-3 py-2 rounded-pill fw-semibold">
+                        }) px-3 py-2 rounded-pill fw-semibold text-wrap text-start">
                             <i class="bi @(Model.Tur switch {
                                 "Sosyal" => "bi-people-fill",
                                 "Kayip" => "bi-exclamation-circle-fill",
@@ -52,7 +55,7 @@
                                 _ => Model.Tur
                             })
                         </span>
-                        <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">
+                        <span class="badge bg-light text-dark border px-3 py-2 rounded-pill text-wrap text-start fc-break-word">
                             <i class="bi bi-tag me-1 text-secondary"></i>@Model.KategoriAd
                         </span>
                     </div>
@@ -61,7 +64,7 @@
                         "Aktif" => "bg-success text-white",
                         "Cozuldu" => "bg-secondary text-white",
                         _ => "bg-dark text-white"
-                    }) px-3 py-2 rounded-pill">
+                    }) px-3 py-2 rounded-pill text-wrap text-start">
                         @if (Model.Durum == "Cozuldu")
                         {
                             <i class="bi bi-check2-all me-1"></i>@("Çözüldü")
@@ -94,7 +97,7 @@
                     </div>
                 }
 
-                <h1 class="display-6 fw-bold text-dark mb-3">@Model.Baslik</h1>
+                <h1 class="display-6 fw-bold text-dark mb-3 fc-break-word">@Model.Baslik</h1>
 
                 <!-- Bilgi Şeridi -->
                 <div class="row g-3 py-3 border-top border-bottom my-3 bg-light rounded-3 px-2">
@@ -130,13 +133,14 @@
                 @if (Model.Fotograflar != null && Model.Fotograflar.Any())
                 {
                     <div class="my-4">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <h5 class="fw-bold text-dark mb-0">
                                 <i class="bi bi-image me-1 text-secondary"></i>Eşya Fotoğrafı
                             </h5>
                             @if (Model.IsOwner)
                             {
-                                <form asp-action="FotografSil" asp-route-id="@Model.Id" method="post" class="d-inline">
+                                <form asp-action="FotografSil" asp-route-id="@Model.Id" method="post" class="d-inline"
+                                      onsubmit="return window.confirm('İlan fotoğrafı kalıcı olarak kaldırılsın mı?');">
                                     @Html.AntiForgeryToken()
                                     <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
                                         <i class="bi bi-trash me-1"></i>Fotoğrafı Kaldır
@@ -156,7 +160,7 @@
                 <!-- Detaylı Açıklama -->
                 <div class="my-4">
                     <h5 class="fw-bold text-dark mb-3">İlan Açıklaması</h5>
-                    <div class="p-3 bg-white rounded-3 border" style="line-height: 1.7; white-space: pre-wrap;">@Model.Aciklama</div>
+                    <div class="p-3 bg-white rounded-3 border fc-break-word" style="line-height: 1.7; white-space: pre-wrap;">@Model.Aciklama</div>
                 </div>
 
                 @if (!Model.IsOwner)
@@ -217,12 +221,12 @@
                 {
                     <div class="p-3 bg-light rounded-4 border mb-4">
                         <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
-                            <div class="d-flex align-items-center gap-3">
-                                <div class="p-2 bg-primary-subtle rounded-circle text-primary">
+                            <div class="d-flex align-items-center gap-3 min-w-0">
+                                <div class="p-2 bg-primary-subtle rounded-circle text-primary flex-shrink-0">
                                     <i class="bi bi-people-fill fs-4 px-1"></i>
                                 </div>
-                                <div>
-                                    <div class="d-flex align-items-center gap-2">
+                                <div class="min-w-0">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
                                         <span class="fw-bold text-dark">Buluşmaya Katılım</span>
                                         @if (Model.IsJoined)
                                         {
@@ -281,7 +285,7 @@
                                         @foreach (var participant in Model.Katilimcilar)
                                         {
                                             var extra = string.Join(" · ", new[] { participant.Bolum, participant.Sinif }.Where(s => !string.IsNullOrWhiteSpace(s)));
-                                            <span class="badge bg-white text-dark border rounded-pill fw-normal px-3 py-2">
+                                            <span class="badge bg-white text-dark border rounded-pill fw-normal px-3 py-2 text-wrap text-start fc-break-word">
                                                 <i class="bi bi-person-check text-success me-1"></i><strong>@participant.AdSoyad</strong>@if (!string.IsNullOrEmpty(extra)){<span class="text-muted"> (@extra)</span>}
                                             </span>
                                         }

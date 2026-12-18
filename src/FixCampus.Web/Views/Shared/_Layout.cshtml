@@ -14,6 +14,7 @@
     <!-- Bootstrap 5 & Site CSS -->
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/responsive.css" asp-append-version="true" />
 </head>
 <body>
     <!-- Ana Navigasyon Çubuğu -->
@@ -62,14 +63,14 @@
                         <!-- Filtreleme ve Arama Çubuğu -->
                         <form asp-controller="Ilanlar" asp-action="Index" method="get" class="fc-nav-filter my-2 my-lg-0 me-lg-3">
                             <div class="input-group input-group-sm">
-                                <select name="tur" class="form-select form-select-sm" style="max-width: 135px; font-size: 0.82rem; font-weight: 500;">
+                                <select name="tur" class="form-select form-select-sm fc-nav-select" aria-label="İlan türü filtresi">
                                     <option value="">Tüm İlanlar</option>
                                     <option value="Sosyal" selected="@(Context.Request.Query["tur"] == "Sosyal")">Sosyal Radar</option>
                                     <option value="Kayip" selected="@(Context.Request.Query["tur"] == "Kayip")">Kayıp Eşya</option>
                                     <option value="Buluntu" selected="@(Context.Request.Query["tur"] == "Buluntu")">Buluntu Eşya</option>
                                 </select>
-                                <input type="text" name="q" value="@Context.Request.Query["q"]" class="form-control form-control-sm" placeholder="İlanlarda ara..." style="min-width: 140px; max-width: 200px; font-size: 0.82rem;" />
-                                <button class="btn btn-sm" type="submit" title="Filtrele">
+                                <input type="text" name="q" value="@Context.Request.Query["q"]" class="form-control form-control-sm fc-nav-input" placeholder="İlanlarda ara..." aria-label="İlanlarda ara" />
+                                <button class="btn btn-sm" type="submit" title="Filtrele" aria-label="Filtrele">
                                     <i class="bi bi-search"></i>
                                 </button>
                             </div>
@@ -80,7 +81,7 @@
                         <div class="me-auto"></div>
                     }
 
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2 fc-nav-actions">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
                             @if (User.IsInRole("Yonetici"))
@@ -95,9 +96,9 @@
                             </a>
 
                             <div class="dropdown">
-                                <button class="btn btn-outline-dark btn-sm px-3 dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                    <i class="bi bi-person-circle"></i>
-                                    <span class="d-none d-sm-inline">@User.Identity.Name</span>
+                                <button class="btn btn-outline-dark btn-sm px-3 dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Hesap menüsü (@User.Identity.Name)">
+                                    <i class="bi bi-person-circle flex-shrink-0" aria-hidden="true"></i>
+                                    <span class="text-truncate">@User.Identity.Name</span>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm border rounded-3 mt-2">
                                     <li class="px-3 py-2 border-bottom">
@@ -149,30 +150,37 @@
         </nav>
     </header>
 
-    @if (TempData["SuccessMessage"] != null && ViewContext.RouteData.Values["Controller"]?.ToString() != "Account")
+    @{
+        var currentController = ViewContext.RouteData.Values["Controller"]?.ToString();
+        var showLayoutAlerts = currentController is not ("Account" or "Admin");
+    }
+    @if (showLayoutAlerts && TempData["SuccessMessage"] != null)
     {
         <div class="container mt-3">
-            <div class="alert alert-success border-0 shadow-sm rounded-4 d-flex align-items-center gap-2" role="alert">
-                <i class="bi bi-check-circle-fill fs-5 text-success"></i>
-                <div>@TempData["SuccessMessage"]</div>
+            <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm rounded-4 d-flex align-items-center gap-2" role="status">
+                <i class="bi bi-check-circle-fill fs-5 text-success flex-shrink-0"></i>
+                <div class="fc-break-word">@TempData["SuccessMessage"]</div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
             </div>
         </div>
     }
-    @if (TempData["ErrorMessage"] != null && ViewContext.RouteData.Values["Controller"]?.ToString() != "Account")
+    @if (showLayoutAlerts && TempData["ErrorMessage"] != null)
     {
         <div class="container mt-3">
-            <div class="alert alert-danger border-0 shadow-sm rounded-4 d-flex align-items-center gap-2" role="alert">
-                <i class="bi bi-exclamation-triangle-fill fs-5 text-danger"></i>
-                <div>@TempData["ErrorMessage"]</div>
+            <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-4 d-flex align-items-center gap-2" role="alert">
+                <i class="bi bi-exclamation-triangle-fill fs-5 text-danger flex-shrink-0"></i>
+                <div class="fc-break-word">@TempData["ErrorMessage"]</div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
             </div>
         </div>
     }
-    @if (TempData["InfoMessage"] != null && ViewContext.RouteData.Values["Controller"]?.ToString() != "Account")
+    @if (showLayoutAlerts && TempData["InfoMessage"] != null)
     {
         <div class="container mt-3">
-            <div class="alert alert-secondary border-0 shadow-sm rounded-4 d-flex align-items-center gap-2" role="alert">
-                <i class="bi bi-info-circle-fill fs-5 text-secondary"></i>
-                <div>@TempData["InfoMessage"]</div>
+            <div class="alert alert-secondary alert-dismissible fade show border-0 shadow-sm rounded-4 d-flex align-items-center gap-2" role="status">
+                <i class="bi bi-info-circle-fill fs-5 text-secondary flex-shrink-0"></i>
+                <div class="fc-break-word">@TempData["InfoMessage"]</div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
             </div>
         </div>
     }
@@ -182,11 +190,19 @@
         @RenderBody()
     </main>
 
-    <!-- Alt Bilgi (Footer) - Sadece Proje Adı -->
+    <!-- Alt Bilgi (Footer) -->
     <footer class="fc-footer py-4 text-center">
         <div class="container">
             <span class="fw-bold text-dark fs-5">fixCampus</span>
-            <div class="text-muted small mt-1">&copy; 2026 fixCampus &bull; Tüm Hakları Saklıdır.</div>
+            <div class="d-flex flex-wrap justify-content-center gap-3 mt-2 small">
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <a asp-controller="Ilanlar" asp-action="Index" class="text-muted text-decoration-none">Tüm İlanlar</a>
+                    <a asp-controller="Ilanlar" asp-action="Benim" class="text-muted text-decoration-none">İlanlarım</a>
+                    <a asp-controller="Home" asp-action="Plan" class="text-muted text-decoration-none">Proje Planı</a>
+                }
+            </div>
+            <div class="text-muted small mt-2">&copy; 2026 fixCampus &bull; Tüm Hakları Saklıdır.</div>
         </div>
     </footer>
 
