@@ -65,6 +65,7 @@ public sealed partial class LiveApiChecks(HttpClient http)
             }
             await Send(HttpMethod.Get, "/api/yetki/ogrenci", HttpStatusCode.OK, owner);
             await Send(HttpMethod.Get, "/api/yetki/yonetici", HttpStatusCode.Forbidden, owner);
+            await CheckProfileAsync(owner, second.Token);
             await CheckListingsAsync(owner, second.Token, first.Id, second.Id, admin);
         }
         finally
@@ -99,10 +100,12 @@ public sealed partial class LiveApiChecks(HttpClient http)
         var categoryIds = categories.EnumerateArray().GroupBy(x => x.GetProperty("tur").GetString()!)
             .ToDictionary(x => x.Key, x => x.First().GetProperty("id").GetString()!);
         foreach (var type in new[] { "Sosyal", "Kayip", "Buluntu" })
-            Require(categoryIds.ContainsKey(type), $"{type} kategorisi eksik. docs/hafta-03-kategoriler.sql uygulanmalıdır.");
+            Require(categoryIds.ContainsKey(type), $"{type} kategorisi eksik. docs/hafta-03-kategoriler.sql veya " +
+                "docs/hafta-09-ornek-veri.sql içindeki kategori bölümünü kontrol edin.");
         await Send(HttpMethod.Get, "/api/ilanlar", HttpStatusCode.Unauthorized);
         await Send(HttpMethod.Get, "/api/kategoriler", HttpStatusCode.Unauthorized);
-        var prefix = "[CRUD TEST " + Guid.NewGuid().ToString("N")[..8] + "]";
+        var prefix = "[CRUD TEST " + Guid.NewGuid().ToString("N") + "]";
+        var listings = new Dictionary<string, Guid>();
         Dictionary<string, object?> Body(string type) => new()
         {
             ["baslik"] = " " + prefix + " " + type + " ", ["aciklama"] = " Geçici canlı API testi ",
@@ -117,6 +120,7 @@ public sealed partial class LiveApiChecks(HttpClient http)
             var created = await Send(HttpMethod.Post, "/api/ilanlar", HttpStatusCode.Created, firstToken, body);
             var id = created.GetProperty("id").GetGuid();
             createdIds.Add(id);
+            listings.Add(type, id);
             Require(created.GetProperty("sahipId").GetGuid() == ownerId &&
                 created.GetProperty("durum").GetString() == "Aktif", "Sahip/durum sunucudan alınmadı.");
             Require(created.GetProperty("baslik").GetString() == body["baslik"]!.ToString()!.Trim(), "Başlık trim uygulanmadı.");
@@ -149,6 +153,11 @@ public sealed partial class LiveApiChecks(HttpClient http)
                 await Send(HttpMethod.Put, path + "/katilim", HttpStatusCode.Conflict, secondToken);
                 await Send(HttpMethod.Get, path + "/katilimcilar", HttpStatusCode.NotFound, firstToken);
             }
+        }
+        await CheckPagesAsync(secondToken, prefix, listings["Kayip"], categoryIds["Kayip"]);
+        foreach (var (type, id) in listings)
+        {
+            var path = "/api/ilanlar/" + id;
             await Send(HttpMethod.Delete, path, HttpStatusCode.NoContent, firstToken);
             createdIds.Remove(id);
             await Send(HttpMethod.Get, path, HttpStatusCode.NotFound, firstToken);

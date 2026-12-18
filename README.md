@@ -368,11 +368,14 @@ Web projesini `Development` ortamında `dotnet run --project src/FixCampus.Web -
 | Komut | Kapsam |
 |---|---|
 | `dotnet run --project tests/FixCampus.LiveChecks -- --swagger-only` | Hesap istemeden API durumu, Swagger, Bearer/JWT, yanıt kodları ve fotoğraf formu |
-| `dotnet run --project tests/FixCampus.LiveChecks` | İki öğrenciyle ilan CRUD, İlanlarım, katılım, çözüldü ve yeniden aktif etme, şikâyet ve yetki kontrolleri |
+| `dotnet run --project tests/FixCampus.LiveChecks` | İki öğrenciyle profil güncelleme, arama, kategori filtresi, sayfalama, ilan CRUD, İlanlarım, katılım, durum, şikâyet ve yetki kontrolleri |
 | `dotnet run --project tests/FixCampus.LiveChecks -- --full` | Önceki kontroller, fotoğraf yükleme/indirme/silme, yöneticiyle şikâyet inceleme ve kategori CRUD |
 
 Varsayılan adres `http://127.0.0.1:5168`. Farklı bir yerel adresi `--` sonrasında seçeneklerden önce yazabilirsiniz.
 Hesaplı modlar web uygulamasının bağlı olduğu veritabanına geçici kayıt yazar. İki farklı öğrenci test hesabı kullanın.
+İlk öğrencinin adı `PUT /api/profil` ile geçici olarak değiştirilir ve eski değerine döndürülür.
+Test yarıda kesilirse profil adını kontrol edin. `GET /api/ilanlar/sayfali` kontrolü üç deneme ilanını
+tek tek sayfalarda arar ve kategori filtresiyle yalnızca kayıp ilanının döndüğünü doğrular.
 Tam kontrol ayrıca bir yönetici test hesabı ve yapılandırılmış fotoğraf deposu gerektirir.
 Şifreleri yalnızca terminal istediğinde girin. Araç açtığı oturumları kapatır ve oluşturduğu test kayıtlarını temizler.
 
@@ -380,6 +383,11 @@ Swagger provasında ilk öğrenciyle bir kayıp ilanı oluşturun. İkinci öğr
 ardından `POST /api/sikayetler` ile bildirin (`204`). Yöneticiyle `GET /api/yonetim/sikayetler` listesinden
 bu bildirimin kimliğini alın. `PUT /api/yonetim/sikayetler/{id}` için `{"gizle":false}` gönderin.
 Kaydın `?durum=Incelendi` listesine geçtiğini gösterin. İlk öğrenciyle deneme ilanını silin.
+
+Gizleme provası için silinebilir bir test veritabanında yeni bir ilan ve şikâyet oluşturun.
+Yöneticiyle aynı inceleme isteğinde `{"gizle":true}` gönderin. Yanıtta `durum=Incelendi` ve
+`ilanDurum=Gizli` görünmeli. Her iki öğrenci de `GET /api/ilanlar/{id}` için `404` almalı.
+İlan sahibi gizli ilanı silemediğinden bu senaryo otomatik olarak yalnızca geçici PostgreSQL testinde çalışır.
 
 `FixCampus.DatabaseChecks` iki hesaplı ve tam senaryoyu boş bir yerel `fixcampus_test` veritabanında da çalıştırır.
 Bu testte gerçek HTTP ve PostgreSQL kullanılır. Supabase Auth ve Storage yanıtları yerel olarak taklit edilir.

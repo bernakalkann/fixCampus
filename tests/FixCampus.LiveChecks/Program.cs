@@ -2,7 +2,7 @@ if (args.Contains("--help"))
 {
     Console.WriteLine("Kullanım: dotnet run --project tests/FixCampus.LiveChecks -- [http://127.0.0.1:5168] [--swagger-only | --full]");
     Console.WriteLine("--swagger-only  Hesap kullanmadan durum ve Swagger denetimi yapar.");
-    Console.WriteLine("Varsayılan      İki öğrenciyle ilan, katılım, durum ve şikâyet akışını dener.");
+    Console.WriteLine("Varsayılan      İki öğrenciyle profil, arama, sayfalama, ilan, katılım, durum ve şikâyet akışını dener.");
     Console.WriteLine("--full          Ayrıca fotoğraf, yönetici şikâyet incelemesi ve kategori CRUD işlemlerini dener.");
     return;
 }
@@ -28,7 +28,8 @@ var full = args.Contains("--full");
 Console.WriteLine(full
     ? "Tam kontrol için iki öğrenci, bir yönetici test hesabı ve Storage bağlantısı gerekir."
     : "İki öğrenci test hesabı gerekir. Fotoğraf ve yönetici işlemleri için --full kullanın.");
-Console.WriteLine("Şifreler ve tokenlar kaydedilmez. Yalnızca bu çalıştırmada oluşturulan test verileri temizlenir.");
+Console.WriteLine("İlk öğrencinin adı geçici olarak değiştirilip geri yüklenir. Yalnızca test hesapları kullanın.");
+Console.WriteLine("Şifreler ve tokenlar kaydedilmez. İşlem bitene kadar terminali kapatmayın.");
 await checks.RunAsync(ReadAccount, full);
 
 static (string Email, string Password) ReadAccount(string account)

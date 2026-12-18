@@ -200,6 +200,24 @@ internal static class ListingReportWebDatabaseChecks
                 "Web veya Flutter bildirimi gerçek yönetim API yanıtında görünmedi.");
             Console.WriteLine("PASS: Flutter JSON → POST /api/sikayetler 204 → bekleyen yönetici listesi, 400/401/403/404/409 ve web-mobil tek kayıt.");
 
+            // Gizli ilanı sahibi silemediği için bu prova yalnızca geçici test veritabanında çalışır.
+            using var hide = new HttpRequestMessage(HttpMethod.Put, $"/api/yonetim/sikayetler/{mobileSaved.Id}");
+            hide.Headers.Authorization = new("Bearer", "admin");
+            hide.Content = JsonContent.Create(new { gizle = true });
+            using var reviewed = await anonymous.SendAsync(hide);
+            Require(reviewed.StatusCode == HttpStatusCode.OK &&
+                await reviewed.Content.ReadFromJsonAsync<AdminComplaintResponse>() is { Durum: "Incelendi", IlanDurum: "Gizli" } &&
+                await db.Ilanlar.AnyAsync(x => x.Id == mobileListing.Id && x.Durum == "Gizli"),
+                "Yönetici şikâyeti kapatıp ilanı gizleyemedi.");
+            foreach (var token in new[] { "owner", "reporter" })
+            {
+                using var detail = new HttpRequestMessage(HttpMethod.Get, $"/api/ilanlar/{mobileListing.Id}");
+                detail.Headers.Authorization = new("Bearer", token);
+                using var response = await anonymous.SendAsync(detail);
+                Require(response.StatusCode == HttpStatusCode.NotFound, "Gizlenen ilan öğrenciye görünüyor.");
+            }
+            Console.WriteLine("PASS: HTTP üzerinden gizle=true, incelenen şikâyet ve iki öğrenci için 404.");
+
             // Exercise the same HTTP client as --full without real Supabase credentials or shared data.
             var before = await CountsAsync(db);
             foreach (var full in new[] { false, true })

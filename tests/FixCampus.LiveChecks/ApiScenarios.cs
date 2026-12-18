@@ -54,6 +54,70 @@ public sealed partial class LiveApiChecks
         Console.WriteLine($"PASS: Swagger, {operations.Length} korumalı işlem, 5 açık işlem ve fotoğraf formu.");
     }
 
+    private async Task CheckProfileAsync(string owner, string other)
+    {
+        const string path = "/api/profil";
+        var original = await Send(Get, path, OK, owner);
+        var otherProfile = await Send(Get, path, OK, other);
+        var name = original.GetProperty("adSoyad").GetString()!;
+        Require(name.Length is >= 2 and <= 100 && name.Trim() == name,
+            "Profil adı API üzerinden aynen geri yüklenemiyor. Farklı bir test hesabı seçin.");
+        var temporary = $"API Test {Guid.NewGuid():N}";
+        var body = new { adSoyad = $" {temporary} ", id = otherProfile.GetProperty("id").GetGuid(), rol = "Yonetici" };
+        await Send(Put, path, Unauthorized, body: body);
+        await Send(Put, path, BadRequest, owner, new { adSoyad = "  " });
+        try
+        {
+            var updated = await Send(Put, path, OK, owner, body);
+            var saved = await Send(Get, path, OK, owner);
+            Require(updated.GetProperty("adSoyad").GetString() == temporary &&
+                saved.GetProperty("adSoyad").GetString() == temporary, "Profil adı kaydedilmedi.");
+            foreach (var key in new[] { "id", "rol", "bolum", "sinif", "olusturulmaTarihi" })
+                Require(JsonElement.DeepEquals(original.GetProperty(key), saved.GetProperty(key)),
+                    $"Profil güncellemesinde {key} değişti.");
+            Require(JsonElement.DeepEquals(otherProfile, await Send(Get, path, OK, other)),
+                "İkinci öğrencinin profili değişti.");
+        }
+        finally
+        {
+            // Başka bir oturum aynı anda düzenlediyse o değişikliği ezme.
+            var current = await Send(Get, path, OK, owner);
+            if (current.GetProperty("adSoyad").GetString() == temporary)
+            {
+                await Send(Put, path, OK, owner, new { adSoyad = name });
+                current = await Send(Get, path, OK, owner);
+            }
+            Require(JsonElement.DeepEquals(original, current), "İlk test hesabının profilini kontrol edin.");
+        }
+        Console.WriteLine("PASS: profil güncelleme, hesap ayrımı, rol koruması ve eski ada dönüş.");
+    }
+
+    private async Task CheckPagesAsync(string student, string prefix, Guid lostId, string category)
+    {
+        const string path = "/api/ilanlar/sayfali";
+        var search = $"{path}?q={Uri.EscapeDataString(prefix)}";
+        await Send(Get, path, Unauthorized);
+        var seen = new HashSet<Guid>();
+        for (var page = 1; page <= createdIds.Count; page++)
+        {
+            var result = await Send(Get, $"{search}&sayfa={page}&sayfaBoyutu=1", OK, student);
+            var items = result.GetProperty("items");
+            Require(result.GetProperty("page").GetInt32() == page && result.GetProperty("pageSize").GetInt32() == 1 &&
+                result.GetProperty("totalCount").GetInt32() == createdIds.Count &&
+                result.GetProperty("totalPages").GetInt32() == createdIds.Count && items.GetArrayLength() == 1 &&
+                seen.Add(items[0].GetProperty("id").GetGuid()), $"Sayfa {page} hatalı veya önceki ilanı tekrarlıyor.");
+        }
+        Require(seen.SetEquals(createdIds), "Arama sonuçlarında eksik veya ilgisiz ilan var.");
+        var filtered = await Send(Get, $"{search}&kategoriId={category}", OK, student);
+        Require(filtered.GetProperty("totalCount").GetInt32() == 1 &&
+            filtered.GetProperty("items").GetArrayLength() == 1 && ContainsId(filtered.GetProperty("items"), lostId),
+            "Kategori ve arama birlikte doğru ilanı döndürmedi.");
+        var empty = await Send(Get, $"{search}-yok&kategoriId={category}", OK, student);
+        Require(empty.GetProperty("totalCount").GetInt32() == 0 && empty.GetProperty("items").GetArrayLength() == 0,
+            "Kategori filtresi arama metnini yok saydı.");
+        Console.WriteLine("PASS: metin arama, kategori filtresi, sayfa toplamları ve tekrar etmeyen kayıtlar.");
+    }
+
     private async Task CheckStatusAsync(string path, string owner, string other)
     {
         foreach (var (action, status) in new[] { ("cozuldu", "Cozuldu"), ("aktif", "Aktif") })
