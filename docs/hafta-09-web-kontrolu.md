@@ -12,10 +12,11 @@ Final gösterimi öncesinde tüm ASP.NET Core MVC web sayfaları, rota yönlendi
 | Alan | Dosya | Yapılan Düzeltme |
 |---|---|---|
 | **Canlı Profil Sayaçları** | `Controllers/AccountController.cs` & `Views/Account/Profile.cshtml` | `PopulateProfileAsync` içinde daha önce boş (0) kalan `ActiveListingsCount`, `JoinedMeetupsCount` ve `SolvedLostFoundCount` alanları canlı PostgreSQL/Supabase sorgularına bağlandı; statik *"Ekim 2026"* metni kaldırılıp *"Supabase Auth ile korunmaktadır"* olarak güncellendi. |
-| **Eski Statik Rota Kaldırımı** | `Controllers/HomeController.cs` | 1. haftadan kalan `/Home/Radar`, `/Home/LostFound` ve `/Home/Ads` aksiyonları statik örnek sayfalar yerine doğrudan canlı `/Ilanlar?tur=Sosyal`, `/Ilanlar?kayipBuluntu=true` ve `/Ilanlar` akışlarına yönlendirildi. |
+| **Eski Statik Rota Kaldırımı** | `Controllers/HomeController.cs` & `Views/Home/*` | 1. haftadan kalan `/Home/Radar`, `/Home/LostFound` ve `/Home/Ads` aksiyonları doğrudan canlı `/Ilanlar?tur=Sosyal`, `/Ilanlar?kayipBuluntu=true` ve `/Ilanlar` akışlarına yönlendirildi; artık kullanılmayan statik `Radar.cshtml`, `LostFound.cshtml` ve `Ads.cshtml` görünümleri temizlendi. |
 | **Fotoğraf Silme Onayı** | `Views/Ilanlar/Detay.cshtml` | İlan sahibinin detay ekranındaki *Fotoğrafı Kaldır* düğmesine yanlışlıkla silmeyi önleyen `window.confirm` onayı eklendi. |
 | **Giriş/Kayıt Son Cilası** | `Views/Account/Login.cshtml`, `Register.cshtml`, `ForgotPassword.cshtml` | Öğrenci/Yönetici sekme geçişinde `#inputIcon` simge senkronizasyonu (`bi-person` ↔ `bi-shield-lock`), dar ekran sekme sarmalaması (`flex-wrap gap-1`) ve `py-3 py-md-5` / `p-3 p-sm-4 p-md-5` mobil boşlukları düzenlendi. |
-| **Otomatik Final Kontrolü** | `tests/FixCampus.ListingChecks/FinalWebChecks.cs` | Eski rota yönlendirmeleri, canlı profil sorguları, kontrolör `[Authorize]` / `[Authorize(Roles = "Yonetici")]` yetki politikaları, fotoğraf silme/çözüldü onayları ve kırık bağlantı (`href="#"`) taraması otomatik teste bağlandı. |
+| **Proje Planı Tablo Temizliği** | `Views/Home/Plan.cshtml` | Ekip üyeleri tablosunda 4–6. haftalardan kalan eski `Mevcut Çalışma` rozeti ve satır vurgusu kaldırıldı; tüm üyelerin 1–9. hafta görev özetleri güncellendi ve 9. hafta tablosu diğer dallarla çakışmasız birleşecek şekilde korundu. |
+| **Otomatik Final Kontrolü** | `tests/FixCampus.ListingChecks/FinalWebChecks.cs` | Eski rota yönlendirmeleri, kullanılmayan statik görünümlerin kaldırılması, `Plan.cshtml` rozet temizliği, canlı profil sorguları, kontrolör `[Authorize]` / `[Authorize(Roles = "Yonetici")]` yetki politikaları, fotoğraf silme onayı ve kırık bağlantı (`href="#"`) taraması otomatik teste bağlandı. |
 
 ---
 

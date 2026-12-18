@@ -42,6 +42,16 @@ internal static class FinalWebChecks
         Require(adsRedirect is { ControllerName: "Ilanlar", ActionName: "Index" },
             "Home/Ads canlı /Ilanlar akışına yönlendirmelidir.");
 
+        foreach (var legacyView in new[] { "Radar.cshtml", "LostFound.cshtml", "Ads.cshtml" })
+        {
+            Require(!File.Exists(Path.Combine(webRoot, "Views", "Home", legacyView)),
+                $"Kullanılmayan eski 1. hafta statik görünümü kaldırılmış olmalıdır: Views/Home/{legacyView}");
+        }
+
+        var planView = ReadWebFile("Views", "Home", "Plan.cshtml");
+        Require(!planView.Contains("Mevcut Çalışma", StringComparison.Ordinal),
+            "Home/Plan.cshtml ekip tablosunda eski 'Mevcut Çalışma' rozeti kalmamalıdır.");
+
         // 3. Profil ekranı canlı istatistik sorguları ve statik metin temizliği
         var accountController = ReadWebFile("Controllers", "AccountController.cs");
         Require(accountController.Contains("model.ActiveListingsCount = await _db.Ilanlar", StringComparison.Ordinal)
